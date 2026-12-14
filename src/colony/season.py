@@ -37,8 +37,11 @@ class Season:
     def run(
         self, sols: float, on_event: Callable[[Stored], None] | None = None
     ) -> Iterator[Stored]:
-        end = self.timeline.head.sol + sols
-        while self.timeline.head.sol + self.timeline.head.hour / 24 < end:
+        def now() -> float:
+            return self.timeline.head.sol + self.timeline.head.hour / 24
+
+        end = now() + sols
+        while now() < end:
             for stored in self.turn():
                 if on_event:
                     on_event(stored)

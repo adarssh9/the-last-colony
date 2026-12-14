@@ -110,7 +110,7 @@ class RuleMind:
     def decide(self, agent, world, memories, recent) -> Decision:
         rng = stream(world.seed, "instinct", world.seq, agent.id)
         intents: list = []
-        thought = "Nothing needs me right now."
+        thought = ""
         adult = agent.stage != "child"
         r = world.resources
         open_props = [p for p in world.proposals.values() if p.status == "open"]
@@ -252,8 +252,11 @@ class RuleMind:
                 ok = r.power > 30 or t.openness > 0.7
                 return ok, "Build for the long run." if ok else f"With {r.power:.0f}% power?"
             case "child":
-                ok = r.food > 50 and r.oxygen > 50 and t.agreeableness > 0.45
-                return ok, "Life should go on." if ok else "Not with these reserves."
+                if r.food <= 50 or r.oxygen <= 50:
+                    return False, "Not with these reserves."
+                if t.agreeableness <= 0.45:
+                    return False, "A child is a decade of rations. Not yet."
+                return True, "Life should go on."
             case "adopt":
                 ok = agent.role != Role.SCIENTIST
                 return ok, "It is happy to see us." if ok else "Unknown biology. Quarantine first."
