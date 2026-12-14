@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+
+# Local config and secrets
+.env
+.env.*
+!.env.example
+
+# Simulation output (event logs, snapshots, checkpoints)
+runs/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Assistant tooling, never part of the project
+.claude/
+CLAUDE.md
+AGENTS.md
