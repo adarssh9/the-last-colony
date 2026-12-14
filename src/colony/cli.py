@@ -30,6 +30,9 @@ from .season import choose_mind, open_season, record_season, summary_markdown
 DEFAULT_DB = "runs/colony.db"
 
 
+STILL = "the planet never acts on its own; only visitors make things happen"
+
+
 def _print(season, stored) -> None:
     entry = line(season.timeline.head, stored)
     if entry:
@@ -38,7 +41,13 @@ def _print(season, stored) -> None:
 
 def cmd_run(args) -> None:
     mind = choose_mind(args.offline)
-    season = open_season(args.db, args.timeline, mind=mind, hours_per_turn=args.hours_per_turn)
+    season = open_season(
+        args.db,
+        args.timeline,
+        mind=mind,
+        hours_per_turn=args.hours_per_turn,
+        planet=not args.still_planet,
+    )
     print(f"Running {args.sols} sol(s) on '{args.timeline}' with {mind.name}. Ctrl+C to stop.")
     try:
         for stored in season.run(args.sols):
@@ -115,6 +124,7 @@ def cmd_season(args) -> None:
             hours_per_turn=args.hours_per_turn,
             on_event=show,
             chronicle=chron,
+            planet=not args.still_planet,
         )
     finally:
         _key_report(mind)
@@ -234,6 +244,7 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--sols", type=float, default=1.0)
     run.add_argument("--offline", action="store_true", help="instinct only, no API keys")
     run.add_argument("--hours-per-turn", type=float, default=1.0)
+    run.add_argument("--still-planet", action="store_true", help=STILL)
     run.set_defaults(fn=cmd_run)
 
     sea = sub.add_parser("season", help="record a season into the ledger")
@@ -249,6 +260,7 @@ def main(argv: list[str] | None = None) -> None:
     sea.add_argument("--summary", help="write a markdown report here")
     sea.add_argument("--run-url", help="link to the CI run, for the report")
     sea.add_argument("--quiet", action="store_true", help="do not print every event")
+    sea.add_argument("--still-planet", action="store_true", help=STILL)
     sea.set_defaults(fn=cmd_season)
 
     exp = sub.add_parser("export", help="write a static replay site")

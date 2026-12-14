@@ -83,6 +83,7 @@ def _season(row) -> dict:
 MILESTONE_TYPES = {
     "meteor_shower",
     "quake",
+    "breakdown",
     "weather",
     "earth_message",
     "whisper",

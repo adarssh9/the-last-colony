@@ -903,7 +903,7 @@ function sys(title,text,color){const a=el('article','sys');if(color)a.style.setP
 function card(cls,k,title,detail){const a=el('article','card '+(cls||''));a.append(el('p','k',k),el('h4',null,title),el('p','d',detail));feedAdd(a,k+': '+title);return a;}
 
 // glass box
-const PIPE=[['perceive','Perceive','engine state to each agent'],['route','Who thinks?','events wake agents'],['recall','Recall','memory search, k by age'],['think','Think','LLM call with persona'],['act','Act','Pydantic intent'],['council','Council','debate, vote, veto'],['resolve','Resolve','engine validates'],['remember','Remember','memories + checkpoint'],['narrate','Narrate','historian writes']];
+const PIPE=[['perceive','Perceive','engine state to each agent'],['route','Who thinks?','events wake agents'],['recall','Recall','memory search, k by age'],['think','Think','LLM call with persona'],['act','Act','Pydantic intent'],['council','Council','debate, vote, veto'],['resolve','Resolve','engine validates'],['remember','Remember','memories + checkpoint'],['planet','Planet','storyteller rolls the dice'],['narrate','Narrate','historian writes']];
 const pipeEl={};for(const[k,b,s]of PIPE){const li=el('li');li.innerHTML=`<i></i><div><b></b><span></span></div>`;li.querySelector('b').textContent=b;li.querySelector('span').textContent=s;$('#pipe').append(li);pipeEl[k]=li;}
 let stageT=null;function stage(k){for(const x in pipeEl)pipeEl[x].classList.toggle('on',x===k);}
 function flow(keys,ms){keys.forEach((k,i)=>setTimeout(()=>stage(k),i*(ms||260)));}
@@ -1659,10 +1659,10 @@ function addMark(s,text,color){if(MARKS.some(m=>m[0]===s&&m[1]===text))return;MA
 function milestoneText(m){const e=m.event||{};switch(m.type){case 'weather':return{dust_storm:'Dust storm',rain:'Rain',aurora:'Aurora'}[e.kind]||'Weather';
 case 'colonist_died':return(P[e.colonist]?P[e.colonist].first:e.colonist)+' dies';case 'child_born':return(e.child&&e.child.short)+' is born';
 case 'colonist_joined':return(e.colonist&&e.colonist.short)+' arrives';case 'discovery':return e.title||'Discovery';case 'earth_message':return'Message from Earth';
-case 'proposal_resolved':return'Council vote '+(e.approved?'passes':'fails');case 'structure_completed':return'Workshop built';default:return m.type.replace(/_/g,' ');}}
+case 'proposal_resolved':return'Council vote '+(e.approved?'passes':'fails');case 'breakdown':return'Breakdown';case 'structure_completed':return'Workshop built';default:return m.type.replace(/_/g,' ');}}
 async function loadMilestones(){try{const ms=await api('/api/milestones?'+qstr({timeline:DATA.timeline}));
 for(const m of ms){const c=m.type==='colonist_died'?MARK_COLORS.death:m.type==='child_born'?MARK_COLORS.birth:m.type==='discovery'?MARK_COLORS.discovery:m.type==='earth_message'?MARK_COLORS.earth:MARK_COLORS.system;addMark(m.sol,milestoneText(m),c);}drawMarks();}catch(e){}}
-const STAGES={thought:['route','recall','think','act'],reflected:['recall','remember'],spoke:['think','act'],proposal_made:['council'],proposal_resolved:['resolve','remember'],discovery:['resolve','remember'],intent_rejected:['resolve']};
+const STAGES={thought:['route','recall','think','act'],reflected:['recall','remember'],spoke:['think','act'],proposal_made:['council'],proposal_resolved:['resolve','remember'],discovery:['resolve','remember'],intent_rejected:['resolve'],planet_stirred:['planet']};
 const who=id=>id&&P[id]&&people.includes(P[id])?P[id]:null;
 function play(e){const D=DATA,ev=e.event||{},c=who(e.actor);logRaw(e);
 if(STAGES[e.type])flow(STAGES[e.type],200);else stage('perceive');if(c)agentOn(c);
@@ -1694,6 +1694,8 @@ case 'resource_shift':{if(/pod/i.test(ev.reason||'')){podLand();podLeave(24);ban
 case 'earth_message':{sigT=6;const to=who(e.to);card('earth','Earth → '+(to?to.first:'colony'),e.text,e.detail||'');if(to)whisperFx(to);addMark(e.sol,'Message from Earth',MARK_COLORS.earth);break;}
 case 'whisper':{const to=who(e.to);if(to){whisperFx(to);privCard(to,e.text);focus(to.pos,2);}banner('A whisper',`Only ${to?to.first:e.to} heard it`);addMark(e.sol,'A whisper',MARK_COLORS.whisper);break;}
 case 'creature_arrived':if(!pet.on){makePet();const a=rnd(0,6.283);pet.pos.set(Math.cos(a)*34,0,Math.sin(a)*34);pet.goal=new T.Vector3(Math.cos(a)*5.4,0,Math.sin(a)*5.4);focus(pet.goal,1.8);}banner('A stray',e.text);break;
+case 'planet_stirred':toast('The Planet',' stirs.');sys('Planet',e.text,'#b48cff');break;
+case 'breakdown':{const b=B[ev.building];banner('Breakdown',b?b.name:'Wear and tear');if(b){focus(b.pos,1.4);for(let i=0;i<16;i++)later(i*.05,()=>dustP(b.pos.x+rnd(-1.2,1.2),rnd(.6,1.8),b.pos.z+rnd(-1.2,1.2),[rnd(-1,1),rnd(.6,1.6),rnd(-1,1)],.5));}D.needSync=true;sys('Engine',e.text,'#ff6b5b');addMark(e.sol,'Breakdown','#ff6b5b');break;}
 case 'trust_changed':sys('Trust',e.text,(ev.delta||0)>0?'#7ddc84':'#ff6b5b');break;
 case 'intent_rejected':sys('Engine',e.text,'#ff6b5b');break;
 case 'resource_alarm':toast('Warning',' '+e.text);sys('Alarm',e.text,'#ff6b5b');break;

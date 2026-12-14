@@ -127,8 +127,23 @@ def whisper(world: WorldState, to: str, text: str) -> Whisper:
     return Whisper(to=to, text=clean)
 
 
+STRAYS = [
+    ("dune pup", "Dusty"),
+    ("rock hopper", "Pebble"),
+    ("sand cat", "Miso"),
+    ("dune pup", "Rust"),
+]
+
+
+def free_strays(world: WorldState) -> list[tuple[str, str]]:
+    """Strays that have not wandered in yet."""
+    known = set(world.strays) | set(world.pets)
+    return [(species, name) for species, name in STRAYS if name not in known]
+
+
 def stray(world: WorldState) -> CreatureArrived:
-    return CreatureArrived(species="dune pup", name="Dusty")
+    species, name = (free_strays(world) or STRAYS)[0]
+    return CreatureArrived(species=species, name=name)
 
 
 def artifact(world: WorldState) -> ArtifactFound:

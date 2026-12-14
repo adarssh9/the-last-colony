@@ -132,6 +132,29 @@ class ColonistJoined(_Event):
     colonist: Colonist
 
 
+# --- the planet's own doing (engine/planet.py) ---------------------------------
+
+
+class Breakdown(_Event):
+    """Wear and tear: something in the colony fails without anyone's help."""
+
+    type: Literal["breakdown"] = "breakdown"
+    building: str
+    damage: Annotated[float, Field(ge=0, le=100)]
+    cause: str
+
+
+class PlanetStirred(_Event):
+    """The storyteller chose what happens next. Recorded just before it, for the glass box."""
+
+    type: Literal["planet_stirred"] = "planet_stirred"
+    kind: str
+    mood: Literal["test", "gift", "story"]
+    calm_hours: float | None  # None: nothing had happened yet on this timeline
+    comfort: float
+    odds: float
+
+
 # --- agents and the council ---------------------------------------------------
 
 
@@ -229,6 +252,8 @@ Event = Annotated[
     | CreatureArrived
     | ArtifactFound
     | ColonistJoined
+    | Breakdown
+    | PlanetStirred
     | Spoke
     | Thought
     | Reflected
@@ -245,6 +270,24 @@ Event = Annotated[
 EventAdapter: TypeAdapter[Event] = TypeAdapter(Event)
 
 NARRATIVE_ONLY = (Spoke, Thought, Reflected, Whisper, SolStarted, ResourceAlarm, IntentRejected)
+
+# Happenings that end a calm stretch, whoever caused them: the planet, Earth, a
+# visitor, or the colonists themselves. The storyteller waits on these.
+STIRS = (
+    MeteorShower,
+    Quake,
+    WeatherChange,
+    ResourceShift,
+    EarthMessage,
+    CreatureArrived,
+    ArtifactFound,
+    ColonistJoined,
+    Breakdown,
+    ColonistDied,
+    ChildBorn,
+    Discovery,
+)
+RECENT_CHOICES = 3  # how many of its own choices the storyteller avoids repeating
 
 
 def _clamp(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
@@ -278,6 +321,8 @@ def _apply_effect(world: WorldState, effect: Effect) -> None:
             world.resources.morale = _clamp(world.resources.morale + 6)
         case "earth_reply":
             world.resources.water = _clamp(world.resources.water - 8 * effect.fraction)
+            if "order:answered" not in world.planet.told:
+                world.planet.told.append("order:answered")
         case "child" | "none":
             pass  # a child arrives through ChildBorn; "none" changes nothing
 
@@ -288,6 +333,8 @@ def apply(world: WorldState, event: Event) -> WorldState:
 
     w = world.model_copy(deep=True)
     w.seq += 1
+    if isinstance(event, STIRS):
+        w.planet.last_stir = w.clock
     match event:
         case TimePassed(hours=h):
             physics.advance(w, h)
@@ -307,6 +354,10 @@ def apply(world: WorldState, event: Event) -> WorldState:
             _damage(w, impacts)
         case Quake(impacts=impacts):
             _damage(w, impacts)
+        case Breakdown(building=bid, damage=damage):
+            _damage(w, [Impact(building=bid, damage=damage)])
+        case PlanetStirred(kind=kind):
+            w.planet.recent = [*w.planet.recent, kind][-RECENT_CHOICES:]
         case WeatherChange(kind=kind, hours=h):
             attr = f"{kind}_hours"
             setattr(w.weather, attr, getattr(w.weather, attr) + h)
@@ -349,6 +400,12 @@ def apply(world: WorldState, event: Event) -> WorldState:
             key = "blueprint:workshop" if "workshop" in text.lower() else "blueprint:unknown"
             if key not in w.discoveries:
                 w.discoveries.append(key)
+        case EarthMessage(kind="letter", to=to) if to:
+            if f"letter:{to}" not in w.planet.told:
+                w.planet.told.append(f"letter:{to}")
+        case EarthMessage(kind="order"):
+            if "order" not in w.planet.told:
+                w.planet.told.append("order")
         case EarthMessage():
             pass
         case _:

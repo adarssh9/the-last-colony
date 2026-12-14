@@ -100,6 +100,9 @@ def perceive(world: WorldState, stored: Stored) -> list[Percept]:
             )
         case "creature_arrived":
             all_(f"A {e.species} wandered into the colony. Someone called it {e.name}.", 0.6)
+        case "breakdown":
+            b = world.buildings[e.building]
+            all_(f"{e.cause} {b.name} is down to {b.health:.0f}%.", 0.7)
         case "artifact_found":
             all_("The drill hit something that is not ice: a pulsing crystal.", 0.85)
         case "colonist_joined":

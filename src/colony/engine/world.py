@@ -106,7 +106,7 @@ def seed_world(seed: int = 214) -> WorldState:
         data["trust"] = dict(FOUNDING_TRUST[spec["id"]])
         colonists[spec["id"]] = Colonist(**data)
 
-    return WorldState(
+    world = WorldState(
         seed=seed,
         resources=Resources(),
         buildings=buildings,
@@ -118,3 +118,5 @@ def seed_world(seed: int = 214) -> WorldState:
         ],
         discoveries=[],
     )
+    world.planet.last_stir = world.clock  # a new colony gets a few quiet hours to settle in
+    return world

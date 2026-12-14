@@ -1,7 +1,7 @@
 """One colony turn as a LangGraph graph.
 
-    perceive ──► think (one Send per awake agent, run in parallel) ──► act ──► remember ──► advance
-        └──────────────────── nobody awake ───────────────────────────────────────────────┘
+    perceive ─► think (one Send per awake agent) ─► act ─► remember ─► planet ─► advance
+        └───────────── nobody awake ─────────────────────────────────────┘
 
 - perceive: turn new events into memories and decide who wakes up. Waking is
   event-driven (a whisper, an open vote, a broken building) and capped, which
@@ -10,6 +10,8 @@
   the model fails or the budget is spent, instinct takes over.
 - act: the engine validates every intent, records the events and settles votes.
 - remember: memories catch up; agents occasionally reflect.
+- planet: the storyteller may make something happen if the colony has been
+  calm too long (engine/planet.py). It is seeded, so replays never re-roll.
 - advance: physics moves the world forward.
 """
 
@@ -30,6 +32,7 @@ from ..engine.intents import AgentTurn, resolve
 from ..engine.intents import think as thought_event
 from ..engine.models import Role, WorldState
 from ..engine.physics import simulate
+from ..engine.planet import stir
 from .memory import MemoryBank
 from .minds import Mind, RuleMind
 
@@ -67,12 +70,14 @@ class Colony:
     instinct: Mind = field(default_factory=RuleMind)
     hours_per_turn: float = 1.0
     max_awake: int = MAX_AWAKE
+    planet: bool = True  # False: only visitors make things happen
 
 
 ALL_WAKE = {
     "meteor_shower",
     "quake",
     "weather",
+    "breakdown",
     "creature_arrived",
     "artifact_found",
     "colonist_died",
@@ -152,7 +157,7 @@ def perceive(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
 
 
 def route(state: TurnState) -> list[Send] | str:
-    return [Send("think", {"agent": a}) for a in state.get("awake", [])] or "advance"
+    return [Send("think", {"agent": a}) for a in state.get("awake", [])] or "planet"
 
 
 def think(payload: dict, runtime: Runtime[Colony]) -> dict[str, Any]:
@@ -230,6 +235,14 @@ def remember(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
     return {"last_reflection": updates}
 
 
+def planet(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
+    ctx = runtime.context
+    if ctx.planet:
+        tl = ctx.timeline
+        tl.record_all(stir(tl.head, ctx.hours_per_turn, tl.name))
+    return {}
+
+
 def advance(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
     ctx = runtime.context
     _, events = simulate(ctx.timeline.head, ctx.hours_per_turn)
@@ -243,11 +256,13 @@ def build_graph(checkpointer=None):
     g.add_node("think", think)
     g.add_node("act", act)
     g.add_node("remember", remember)
+    g.add_node("planet", planet)
     g.add_node("advance", advance)
     g.add_edge(START, "perceive")
-    g.add_conditional_edges("perceive", route, ["think", "advance"])
+    g.add_conditional_edges("perceive", route, ["think", "planet"])
     g.add_edge("think", "act")
     g.add_edge("act", "remember")
-    g.add_edge("remember", "advance")
+    g.add_edge("remember", "planet")
+    g.add_edge("planet", "advance")
     g.add_edge("advance", END)
     return g.compile(checkpointer=checkpointer)

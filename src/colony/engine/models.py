@@ -133,6 +133,17 @@ class Policy(BaseModel):
     essential_lights_only: bool = False
 
 
+class Planet(BaseModel):
+    """What the planet's storyteller keeps track of (see engine/planet.py).
+
+    Like everything else in the world, it changes only by applying events.
+    """
+
+    last_stir: float | None = None  # colony clock, in hours, of the last thing that happened
+    recent: list[str] = Field(default_factory=list)  # the storyteller's last few choices
+    told: list[str] = Field(default_factory=list)  # one-time stories already told
+
+
 # Effects are what an approved proposal does to the world. The council can only
 # vote on effects the engine knows how to apply.
 
@@ -227,6 +238,7 @@ class WorldState(BaseModel):
     discoveries: list[str] = Field(default_factory=list)
     pets: dict[str, str] = Field(default_factory=dict)
     strays: list[str] = Field(default_factory=list)
+    planet: Planet = Field(default_factory=Planet)
 
     def living(self) -> list[Colonist]:
         return [c for c in self.colonists.values() if c.alive]
@@ -239,6 +251,11 @@ class WorldState(BaseModel):
         """0 at night, 1 at noon."""
         elev = math.sin((self.hour - 6.0) / 12.0 * math.pi)
         return max(0.0, min(1.0, (elev + 0.05) / 0.35))
+
+    @property
+    def clock(self) -> float:
+        """Hours since Sol 0, for measuring how long something has lasted."""
+        return self.sol * 24 + self.hour
 
     @property
     def is_night(self) -> bool:

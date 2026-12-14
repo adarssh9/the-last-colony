@@ -24,6 +24,13 @@ then open the glass box to see exactly how each decision was made.
   in a LangGraph store. Memories come only from events the agent perceived, so a
   whisper reaches one mind and a private message two. Recall ranks by recency,
   importance and relevance, sized by age: children recall little, elders forget.
+- **A planet that tells stories.** Left alone, a colony settles into comfort and runs
+  out of things to decide. A seeded storyteller in the turn graph watches how long
+  the colony has been calm and how well it is doing: a thriving colony gets tested
+  (breakdowns, dust storms, meteors, quakes, demands from Earth), a struggling one
+  gets a break, and one-time stories (an artifact, a blueprint, a stray, letters
+  from home) arrive on their own. Each choice is recorded with its reason, so the
+  glass box shows why it happened and a replay never re-rolls it.
 - **Generations.** Children inherit crossed-over personality traits with mutation
   and a fraction of their parents' skills, then come of age.
 - **Cost control.** Waking is event-driven and capped, a per-sol token budget
@@ -43,10 +50,12 @@ flowchart LR
         P[perceive<br/>who wakes?] -->|Send per agent| T[think<br/>recall + mind]
         T --> A[act<br/>validate intents<br/>settle votes]
         A --> R[remember<br/>+ reflect]
-        R --> X[advance<br/>physics]
+        R --> W[planet<br/>storyteller]
+        W --> X[advance<br/>physics]
     end
     C --> P
     A --> C
+    W --> C
     X --> C
     T <--> M[(Memory store<br/>per agent)]
     T <--> L[Model router<br/>Groq · Gemini · OpenRouter<br/>or instinct]
@@ -144,7 +153,7 @@ uv run colony export --out site               # site/index.html, site/replay/, s
 
 | Command | What it does |
 | --- | --- |
-| `colony run --sols N [--offline]` | Record N sols of the current timeline |
+| `colony run --sols N [--offline]` | Record N sols of the current timeline (`--still-planet`: only visitors make things happen) |
 | `colony season --sols N [--rewind-to-sol S \| --restart]` | Record a season into the ledger, with a markdown report (`--summary`) and a time limit (`--max-minutes`) |
 | `colony export --out site` | Write a static replay site and a one-file `replay.html` |
 | `colony intervene meteor_shower` | Nudge the world (`quake`, `rain`, `aurora`, `supply_pod`, `blueprint`, `festival`, ...) |
@@ -169,7 +178,7 @@ uv run colony export --out site               # site/index.html, site/replay/, s
 
 ```
 frontend/              3D prototype (Three.js, single HTML file)
-src/colony/engine/     world models, events, physics, intents, council, chronicle
+src/colony/engine/     world models, events, physics, intents, council, planet, chronicle
 src/colony/agents/     perception, memory, prompts, model router, minds, LangGraph turn
 src/colony/api/        FastAPI app and the live runner
 src/colony/season.py   seasons: continue, rewind, restart, ledger and report

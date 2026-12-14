@@ -23,6 +23,7 @@ from .agents.memory import MemoryBank
 from .agents.minds import LLMMind, Mind, RuleMind
 from .engine.chronicle import Chronicle, Stored, Timeline
 from .engine.models import WorldState
+from .engine.planet import LABELS
 from .engine.world import seed_world
 from .narrate import line, plain
 
@@ -41,6 +42,7 @@ HIGHLIGHTS = {
     "meteor_shower",
     "quake",
     "weather",
+    "breakdown",
     "structure_completed",
 }
 
@@ -103,6 +105,7 @@ def open_season(
     hours_per_turn: float = 1.0,
     chronicle: Chronicle | None = None,
     checkpoints: bool = True,
+    planet: bool = True,
 ) -> Season:
     chronicle = chronicle or Chronicle(db)
     timeline = timeline or chronicle.current
@@ -122,7 +125,11 @@ def open_season(
         saver = SqliteSaver(sqlite3.connect(str(graph_db), check_same_thread=False))
 
     colony = Colony(
-        timeline=tl, memory=memory, mind=mind or RuleMind(), hours_per_turn=hours_per_turn
+        timeline=tl,
+        memory=memory,
+        mind=mind or RuleMind(),
+        hours_per_turn=hours_per_turn,
+        planet=planet,
     )
     return Season(chronicle, tl, colony, build_graph(saver))
 
@@ -242,6 +249,11 @@ def season_stats(
             if not c.alive and c.id in start.colonists and start.colonists[c.id].alive
         ],
         "discoveries": [d for d in end.discoveries if d not in start.discoveries],
+        "planet": [
+            LABELS.get(e.kind, e.kind)
+            for e in (s.event for s in events)
+            if e.type == "planet_stirred"
+        ],
         "resources": {
             "oxygen": round(r.oxygen),
             "food": round(r.food),
@@ -265,6 +277,7 @@ def record_season(
     hours_per_turn: float = 1.0,
     on_event: Callable[[Season, Stored], None] | None = None,
     chronicle: Chronicle | None = None,
+    planet: bool = True,
 ) -> SeasonResult:
     """Record one season into the chronicle and write it into the ledger."""
     chronicle = chronicle or Chronicle(db)
@@ -277,6 +290,7 @@ def record_season(
         hours_per_turn=hours_per_turn,
         chronicle=chronicle,
         checkpoints=False,  # turn bookkeeping is rebuilt; the chronicle is the record
+        planet=planet,
     )
     start = tl.head
     t0 = time.monotonic()
@@ -295,6 +309,13 @@ def record_season(
     return SeasonResult(
         season_id, tl.name, action, mind.name, start, end, events, seconds, sols, stats
     )
+
+
+def _planet_row(stirs: list[str]) -> str:
+    if not stirs:
+        return "stayed quiet"
+    times = "once" if len(stirs) == 1 else f"{len(stirs)} times"
+    return f"stirred {times}: " + ", ".join(stirs)
 
 
 def _duration(seconds: float) -> str:
@@ -325,6 +346,7 @@ def summary_markdown(result: SeasonResult, run_url: str | None = None) -> str:
         ("Born", ", ".join(st["born"]) or "nobody"),
         ("Died", ", ".join(st["died"]) or "nobody"),
         ("Discoveries", ", ".join(st["discoveries"]) or "none"),
+        ("The planet", _planet_row(st.get("planet", []))),
         (
             "Resources at the end",
             f"O2 {r['oxygen']}% · food {r['food']}% · water {r['water']}% · "

@@ -99,6 +99,12 @@ def briefing(
         extras.append(f"Strays in the colony: {', '.join(world.strays)}.")
     if "blueprint:workshop" in world.discoveries and not world.buildings["workshop"].built:
         extras.append("Earth sent a workshop blueprint; it is not built yet.")
+    told = world.planet.told
+    if "order" in told and "order:answered" not in told:
+        extras.append(
+            "Mission control asked for 400 liters of ice and the council has not answered. "
+            "An earth_reply proposal decides what fraction to send; ice sent is water lost."
+        )
     if world.pets:
         extras.append("Pets: " + ", ".join(f"{p} (with {o})" for p, o in world.pets.items()) + ".")
     return BRIEFING.format(

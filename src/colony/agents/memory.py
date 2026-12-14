@@ -72,14 +72,23 @@ class HashEmbeddings(Embeddings):
         self.dims = dims
 
     def _embed(self, text: str) -> list[float]:
-        v = [0.0] * self.dims
+        hashes = []
         for tok in re.findall(r"[a-z0-9]+", text.lower()):
             if tok in STOP or len(tok) < 2:
                 continue
             tok = tok[:-1] if tok.endswith("s") and len(tok) > 3 else tok
-            h = int.from_bytes(hashlib.blake2b(tok.encode(), digest_size=4).digest(), "big")
+            hashes.append(
+                int.from_bytes(hashlib.blake2b(tok.encode(), digest_size=4).digest(), "big")
+            )
+        v = [0.0] * self.dims
+        for h in hashes:
             v[h % self.dims] += 1.0 if (h >> 31) & 1 else -1.0
-        norm = math.sqrt(sum(x * x for x in v)) or 1.0
+        if hashes and not any(v):  # words that cancel out, like "solar array": drop the signs
+            for h in hashes:
+                v[h % self.dims] += 1.0
+        norm = math.sqrt(sum(x * x for x in v))
+        if not norm:  # only stopwords: equally close to everything, never a zero vector
+            return [1 / math.sqrt(self.dims)] * self.dims
         return [x / norm for x in v]
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:

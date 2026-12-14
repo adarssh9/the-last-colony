@@ -6,6 +6,7 @@ from typing import Any
 
 from .engine.chronicle import Stored
 from .engine.models import WorldState
+from .engine.planet import describe
 
 
 def _n(world: WorldState, cid: str | None) -> str:
@@ -17,7 +18,7 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
     """A feed entry for one event, or None for silent bookkeeping (time passing).
 
     `kind` tells the frontend how to style it: say, private, thought, system,
-    proposal, verdict, discovery, birth, death, law, earth, whisper.
+    proposal, verdict, discovery, birth, death, law, earth, whisper, planet.
     """
     e = stored.event
     base = {"seq": stored.seq, "sol": stored.sol, "hour": round(stored.hour, 2), "type": e.type}
@@ -100,6 +101,11 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
             return out(
                 "discovery", "Something under the drill", detail="A pulsing crystal lattice."
             )
+        case "breakdown":
+            b = world.buildings[e.building].name
+            return out("system", f"{e.cause} {b} -{e.damage:.0f}.", building=e.building)
+        case "planet_stirred":
+            return out("planet", describe(e), mood=e.mood, odds=e.odds)
         case "building_repaired":
             return out("system", f"{world.buildings[e.building].name} restored to 100%.")
         case "structure_completed":
