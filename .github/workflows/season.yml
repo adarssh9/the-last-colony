@@ -5,6 +5,7 @@ name: Season
 # replay. Run it from the Actions tab: Season > Run workflow.
 #
 # The schedule only runs when the repository variable SEASON_SCHEDULE is "on".
+# Once Vercel is set up (see publish.yml), every saved season goes live there.
 # Set PUBLISH_PAGES to "true" to deploy the replay to GitHub Pages as well.
 
 on:
@@ -171,6 +172,14 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
+
+  vercel:
+    needs: record
+    if: needs.record.result == 'success' && !inputs.dry_run && vars.VERCEL_PROJECT_ID != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish.yml
+    secrets: inherit
 
   pages:
     needs: record

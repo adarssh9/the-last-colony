@@ -132,11 +132,29 @@ workflow**:
 `SEASON_SOLS` and `SEASON_MAX_MINUTES` set its size; `PUBLISH_PAGES=true` also deploys
 the replay to GitHub Pages (Pages needs a public repository or a paid plan).
 
+### Hosting the replay on Vercel
+
+The [Publish workflow](.github/workflows/publish.yml) builds the replay site from the
+chronicle and deploys it to Vercel. It runs after every saved season, when the frontend
+changes on `main`, and from **Actions → Publish → Run workflow**. Vercel never reads the
+repository, so it works with a private one: the workflow uploads the built files.
+
+| Where | Name | Value |
+| --- | --- | --- |
+| Secret | `VERCEL_TOKEN` | A token from Vercel → Account Settings → Tokens, scoped to the team that owns the project |
+| Variable | `VERCEL_ORG_ID` | The team id (`team_...`) |
+| Variable | `VERCEL_PROJECT_ID` | The project id (`prj_...`) |
+
+The project needs no framework or build settings. Keep Deployment Protection on
+Standard, so the production domain is public and previews stay private; the workflow
+checks that the live site answers without a login.
+
 **What a run leaves behind:**
 
 - a job summary with what happened: births, deaths, discoveries, votes, resources,
   and how many calls each key served;
 - the `chronicle` release, holding `colony.db` (the whole history) and `replay.html`;
+- the live site on Vercel, once it is set up;
 - a `replay-<run>` artifact with the static site, kept for 30 days.
 
 `replay.html` is the frontend with the whole recording inside: download it and open it,

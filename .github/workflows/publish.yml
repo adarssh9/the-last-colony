@@ -1,0 +1,92 @@
+name: Publish
+
+# Builds the replay site from the chronicle and deploys it to Vercel. It runs
+# after every recorded season, when the frontend or the replay export changes
+# on main, and from the Actions tab (Publish > Run workflow).
+#
+# Vercel never reads this repository: this job builds the site and uploads the
+# files. It needs the VERCEL_TOKEN secret and the VERCEL_ORG_ID and
+# VERCEL_PROJECT_ID variables, and does nothing until they are set.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - frontend/**
+      - src/colony/replay.py
+      - src/colony/narrate.py
+      - .github/workflows/publish.yml
+
+jobs:
+  vercel:
+    if: vars.VERCEL_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: ${{ steps.check.outputs.url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_CLI: vercel@69.1.0
+    steps:
+      - name: Check the token
+        id: token
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::warning::Vercel is set up but the VERCEL_TOKEN secret is missing, so nothing was deployed. See the README."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.token.outputs.ok == 'true'
+      - uses: astral-sh/setup-uv@v10.4.2
+        if: steps.token.outputs.ok == 'true'
+        with:
+          enable-cache: true
+      - name: Install
+        if: steps.token.outputs.ok == 'true'
+        run: uv sync --locked
+
+      - name: Build the replay
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          mkdir -p runs
+          if ! gh release download chronicle --pattern colony.db --dir runs --clobber; then
+            echo "::error::No chronicle yet: record a season first (Actions > Season)."
+            exit 1
+          fi
+          uv run colony --db runs/colony.db export --out site
+
+      - name: Deploy to Vercel
+        if: steps.token.outputs.ok == 'true'
+        run: npx --yes "$VERCEL_CLI" deploy site --prod --yes --token "$VERCEL_TOKEN"
+
+      - name: Check the site is public
+        id: check
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          domain=$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains?teamId=$VERCEL_ORG_ID" \
+            | jq -r '[.domains[] | select(.redirect == null) | .name] | sort_by(length) | .[0]')
+          url="https://$domain"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$url/replay/manifest.json")
+          if [ "$code" != "200" ]; then
+            echo "::error::$url/replay/manifest.json answered $code. If it is 401, Vercel Authentication covers the production domain: set Deployment Protection to Standard."
+            exit 1
+          fi
+          echo "The colony is live at $url" >> "$GITHUB_STEP_SUMMARY"
