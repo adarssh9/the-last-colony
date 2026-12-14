@@ -1,0 +1,239 @@
+"""The chronicle: an append-only event store with snapshots, replay and forks.
+
+Each timeline is a sequence of events. A fork shares its parent's history up to
+the fork point and continues on its own, like a git branch. Any moment can be
+rebuilt by loading the nearest snapshot and folding the remaining events.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+from .events import Event, EventAdapter, apply
+from .models import WorldState
+
+SNAPSHOT_EVERY = 200
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS timelines (
+    name TEXT PRIMARY KEY,
+    parent TEXT,
+    fork_seq INTEGER NOT NULL DEFAULT 0,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS events (
+    timeline TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    sol INTEGER NOT NULL,
+    hour REAL NOT NULL,
+    type TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (timeline, seq)
+);
+CREATE TABLE IF NOT EXISTS snapshots (
+    timeline TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (timeline, seq)
+);
+"""
+
+MILESTONE_TYPES = {
+    "meteor_shower",
+    "quake",
+    "weather",
+    "earth_message",
+    "whisper",
+    "creature_arrived",
+    "artifact_found",
+    "colonist_joined",
+    "colonist_died",
+    "child_born",
+    "came_of_age",
+    "discovery",
+    "proposal_resolved",
+    "structure_completed",
+}
+
+
+@dataclass(frozen=True)
+class Stored:
+    """An event as recorded: its position in history and when it happened."""
+
+    seq: int
+    sol: int
+    hour: float
+    event: Event
+
+
+class Chronicle:
+    def __init__(self, path: str | Path = ":memory:") -> None:
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        self.db.executescript(SCHEMA)
+        self._open: dict[str, Timeline] = {}
+
+    def create(self, name: str, world: WorldState) -> Timeline:
+        with self.db:
+            self.db.execute("INSERT INTO timelines (name) VALUES (?)", (name,))
+            self._snapshot(name, world)
+        return self.timeline(name)
+
+    def fork(self, source: str, at_seq: int, name: str) -> Timeline:
+        parent = self.timeline(source)
+        if not 0 <= at_seq <= parent.head.seq:
+            raise ValueError(f"{source} has no event {at_seq}")
+        with self.db:
+            self.db.execute(
+                "INSERT INTO timelines (name, parent, fork_seq) VALUES (?, ?, ?)",
+                (name, source, at_seq),
+            )
+            self._snapshot(name, parent.state_at(at_seq))
+        return self.timeline(name)
+
+    def timeline(self, name: str) -> Timeline:
+        if name not in self._open:
+            row = self.db.execute(
+                "SELECT parent, fork_seq FROM timelines WHERE name = ?", (name,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"no timeline {name!r}")
+            self._open[name] = Timeline(self, name, row[0], row[1])
+        return self._open[name]
+
+    def timelines(self) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT name, parent, fork_seq, created FROM timelines ORDER BY created"
+        ).fetchall()
+        return [{"name": n, "parent": p, "fork_seq": s, "created": c} for n, p, s, c in rows]
+
+    def _snapshot(self, timeline: str, world: WorldState) -> None:
+        self.db.execute(
+            "INSERT OR REPLACE INTO snapshots (timeline, seq, data) VALUES (?, ?, ?)",
+            (timeline, world.seq, world.model_dump_json()),
+        )
+
+
+class Timeline:
+    def __init__(self, chronicle: Chronicle, name: str, parent: str | None, fork_seq: int):
+        self.chronicle, self.name, self.parent, self.fork_seq = chronicle, name, parent, fork_seq
+        self._head: WorldState | None = None
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        return self.chronicle.db
+
+    def _lineage(self, until: int | None = None) -> list[tuple[str, int, int | None]]:
+        """(timeline, after_seq, up_to_seq) ranges that make up this history."""
+        own = (self.name, self.fork_seq, until)
+        if self.parent is None:
+            return [own]
+        limit = self.fork_seq if until is None else min(self.fork_seq, until)
+        parent = self.chronicle.timeline(self.parent)._lineage(limit)
+        if until is not None and until <= self.fork_seq:
+            return parent
+        return [*parent, own]
+
+    def events(self, since: int = 0, until: int | None = None) -> list[Stored]:
+        out: list[Stored] = []
+        for name, after, upto in self._lineage(until):
+            lo = max(after, since)
+            query = "SELECT seq, sol, hour, data FROM events WHERE timeline = ? AND seq > ?"
+            args: list = [name, lo]
+            if upto is not None:
+                query += " AND seq <= ?"
+                args.append(upto)
+            for seq, sol, hour, data in self.db.execute(query + " ORDER BY seq", args):
+                out.append(Stored(seq, sol, hour, EventAdapter.validate_json(data)))
+        return out
+
+    def _nearest_snapshot(self, seq: int) -> WorldState:
+        best: tuple[int, str] | None = None
+        for name, after, upto in self._lineage(seq):
+            hi = seq if upto is None else min(seq, upto)
+            row = self.db.execute(
+                "SELECT seq, data FROM snapshots WHERE timeline = ? AND seq >= ? AND seq <= ? "
+                "ORDER BY seq DESC LIMIT 1",
+                (name, after, hi),
+            ).fetchone()
+            if row and (best is None or row[0] > best[0]):
+                best = row
+        if best is None:
+            raise LookupError(f"no snapshot before event {seq}")
+        return WorldState.model_validate_json(best[1])
+
+    def state_at(self, seq: int) -> WorldState:
+        """The world exactly as it was after event `seq`. No model is called."""
+        world = self._nearest_snapshot(seq)
+        for stored in self.events(since=world.seq, until=seq):
+            world = apply(world, stored.event)
+        return world
+
+    def state_at_sol(self, sol: int) -> WorldState:
+        """The world at the end of `sol` (or now, if that sol is still running).
+
+        A sol ends with the time step that crosses midnight, which is followed
+        immediately by its SolStarted event, so the answer is the state just
+        before that crossing step.
+        """
+        for name, after, upto in self._lineage():
+            q = (
+                "SELECT MIN(seq) FROM events WHERE timeline = ? AND seq > ? "
+                "AND type = 'sol_started' AND sol > ?"
+            )
+            args: list = [name, after, sol]
+            if upto is not None:
+                q += " AND seq <= ?"
+                args.append(upto)
+            boundary = self.db.execute(q, args).fetchone()[0]
+            if boundary is not None:
+                return self.state_at(max(self.fork_seq if name == self.name else 0, boundary - 2))
+        return self.head
+
+    @property
+    def head(self) -> WorldState:
+        if self._head is None:
+            last = self.db.execute(
+                "SELECT MAX(seq) FROM events WHERE timeline = ?", (self.name,)
+            ).fetchone()[0]
+            self._head = self.state_at(last if last is not None else self.fork_seq)
+        return self._head
+
+    def record(self, event: Event) -> Stored:
+        """Apply an event to the head of this timeline and append it."""
+        world = self.head
+        stamped = event.model_copy(update={"sol": world.sol, "hour": round(world.hour, 3)})
+        nxt = apply(world, stamped)
+        with self.db:
+            self.db.execute(
+                "INSERT INTO events (timeline, seq, sol, hour, type, data) VALUES (?,?,?,?,?,?)",
+                (
+                    self.name,
+                    nxt.seq,
+                    world.sol,
+                    world.hour,
+                    stamped.type,
+                    EventAdapter.dump_json(stamped).decode(),
+                ),
+            )
+            if nxt.seq % SNAPSHOT_EVERY == 0:
+                self.chronicle._snapshot(self.name, nxt)
+        self._head = nxt
+        return Stored(nxt.seq, world.sol, world.hour, stamped)
+
+    def record_all(self, events: Iterable[Event]) -> list[Stored]:
+        return [self.record(e) for e in events]
+
+    def milestones(self) -> list[dict]:
+        """Notable moments for the timeline scrubber."""
+        out = []
+        for s in self.events():
+            if s.event.type in MILESTONE_TYPES:
+                body = json.loads(EventAdapter.dump_json(s.event))
+                out.append({"seq": s.seq, "sol": s.sol, "type": s.event.type, "event": body})
+        return out
