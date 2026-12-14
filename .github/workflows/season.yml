@@ -1,0 +1,188 @@
+name: Season
+
+# Records a season of the colony with the provider keys in this repository's
+# secrets, keeps the chronicle in the "chronicle" release, and publishes the
+# replay. Run it from the Actions tab: Season > Run workflow.
+#
+# The schedule only runs when the repository variable SEASON_SCHEDULE is "on".
+# Set PUBLISH_PAGES to "true" to deploy the replay to GitHub Pages as well.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sols:
+        description: Sols to record
+        default: "1"
+      action:
+        description: "continue: carry on. rewind: go back to a sol and let history go another way. restart: found a new era."
+        type: choice
+        options: [continue, rewind, restart]
+        default: continue
+      rewind_to_sol:
+        description: "With rewind: the sol to go back to"
+        default: ""
+      mind:
+        description: "llm: language models (needs keys). instinct: rules only, no keys, no cost."
+        type: choice
+        options: [llm, instinct]
+        default: llm
+      dry_run:
+        description: Record and build the replay, but save nothing
+        type: boolean
+        default: false
+      note:
+        description: A line for the season ledger
+        default: ""
+      max_minutes:
+        description: Stop recording cleanly after this many minutes
+        default: "100"
+  schedule:
+    - cron: "17 4 * * *"
+
+concurrency:
+  group: season
+  cancel-in-progress: false
+
+env:
+  MIND: ${{ inputs.mind || 'llm' }}
+
+jobs:
+  check:
+    if: github.event_name != 'schedule' || vars.SEASON_SCHEDULE == 'on'
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.keys.outputs.ready }}
+    steps:
+      - name: Check the keys
+        id: keys
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEY_2: ${{ secrets.GROQ_API_KEY_2 }}
+          GROQ_API_KEY_3: ${{ secrets.GROQ_API_KEY_3 }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          found=""
+          for name in GROQ_API_KEY GROQ_API_KEY_2 GROQ_API_KEY_3 GEMINI_API_KEY GEMINI_API_KEY_2 OPENROUTER_API_KEY; do
+            if [ -n "${!name}" ]; then found="$found $name"; fi
+          done
+          echo "Keys in secrets:${found:- none}"
+          if [ "$MIND" = "llm" ] && [ -z "$found" ]; then
+            msg="No provider keys in this repository's secrets yet. Add them (see the README), or run with mind: instinct."
+            if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+              echo "::notice::$msg Skipping this scheduled season."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::$msg"
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  record:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_API_KEY_2: ${{ secrets.GROQ_API_KEY_2 }}
+      GROQ_API_KEY_3: ${{ secrets.GROQ_API_KEY_3 }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+      LANGSMITH_PROJECT: ${{ vars.LANGSMITH_PROJECT || 'the-last-colony' }}
+      SOLS: ${{ inputs.sols || vars.SEASON_SOLS || '1' }}
+      ACTION: ${{ inputs.action || 'continue' }}
+      REWIND_TO: ${{ inputs.rewind_to_sol }}
+      NOTE: ${{ inputs.note }}
+      MAX_MINUTES: ${{ inputs.max_minutes || vars.SEASON_MAX_MINUTES || '100' }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked
+
+      - name: Fetch the chronicle
+        run: |
+          mkdir -p runs
+          if gh release download chronicle --pattern colony.db --dir runs --clobber; then
+            uv run colony --db runs/colony.db timelines
+          else
+            echo "No chronicle yet: this season founds the colony."
+          fi
+
+      - name: Record the season
+        run: |
+          if [ -n "$LANGSMITH_API_KEY" ]; then export LANGSMITH_TRACING=true; fi
+          args=(--sols "$SOLS" --max-minutes "$MAX_MINUTES" --summary season.md --run-url "$RUN_URL")
+          if [ "$MIND" = "instinct" ]; then args+=(--offline); fi
+          case "$ACTION" in
+            restart) args+=(--restart) ;;
+            rewind)
+              if [ -z "$REWIND_TO" ]; then echo "::error::rewind needs rewind_to_sol"; exit 1; fi
+              args+=(--rewind-to-sol "$REWIND_TO") ;;
+          esac
+          if [ -n "$NOTE" ]; then args+=(--note "$NOTE"); fi
+          uv run colony --db runs/colony.db season "${args[@]}"
+
+      - name: Build the replay
+        run: uv run colony --db runs/colony.db export --out site
+
+      - name: Report
+        if: always()
+        run: |
+          if [ -f season.md ]; then cat season.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo -e "\n_Dry run: the chronicle and the replay were not saved._" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the replay
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-${{ github.run_number }}
+          path: |
+            site
+            season.md
+          include-hidden-files: true
+          retention-days: 30
+
+      - name: Save the chronicle
+        if: env.DRY_RUN != 'true'
+        run: |
+          if ! gh release view chronicle > /dev/null 2>&1; then
+            gh release create chronicle --title "Colony chronicle" --latest=false \
+              --target "$GITHUB_SHA" --notes "The colony's history, updated by every recorded season."
+          fi
+          gh release upload chronicle runs/colony.db site/replay.html --clobber
+          gh release edit chronicle --notes-file season.md
+
+      - name: Prepare the Pages site
+        if: env.DRY_RUN != 'true' && vars.PUBLISH_PAGES == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pages:
+    needs: record
+    if: needs.record.result == 'success' && vars.PUBLISH_PAGES == 'true' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
