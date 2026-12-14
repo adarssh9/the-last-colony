@@ -60,7 +60,23 @@ uv run colony serve                    # API + frontend at http://127.0.0.1:8000
 ```
 
 To let language models drive the colonists, copy `.env.example` to `.env`, add any
-one of `GROQ_API_KEY`, `GOOGLE_API_KEY` or `OPENROUTER_API_KEY`, and drop `--offline`.
+one of `GROQ_API_KEY`, `GEMINI_API_KEY` or `OPENROUTER_API_KEY`, and drop `--offline`.
+
+### Using several keys
+
+Add as many keys per provider as you have (`GROQ_API_KEY_2`, `GEMINI_API_KEY_2`, or a
+comma-separated `GROQ_API_KEYS`). Keys from different organizations or projects carry
+separate quotas, and the router uses all of them:
+
+- every key gets its own client, rate limiter and token pacing, so calls stay under each
+  key's tokens-per-minute quota instead of collecting 429s;
+- each tier prefers one provider (Groq for everyday turns, Gemini for reflection) and
+  rotates through that provider's keys, then falls through to the others;
+- a key that is rate limited rests for as long as the provider asks, a daily limit or a
+  bad key rests much longer, and parallel agents never share a paced key;
+- the OpenRouter free tier is held in reserve for when no other key can recover soon;
+- `colony keys --ping` checks every key with one tiny call, and every run ends with how
+  many turns each key served. With `LANGSMITH_*` set in `.env`, runs are traced.
 
 ### CLI
 

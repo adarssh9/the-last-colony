@@ -60,7 +60,7 @@ class LLMMind:
 
     def __init__(self, router: Router | None = None, budget: Budget | None = None) -> None:
         self.router = router or Router()
-        self.budget = budget or Budget(self.router.settings.daily_token_budget)
+        self.budget = budget or Budget(self.router.settings.sol_token_budget)
 
     def decide(self, agent, world, memories, recent) -> Decision:
         if not self.budget.allows(world.sol):
@@ -72,14 +72,16 @@ class LLMMind:
         self.budget.spend(world.sol, tokens or 2500)
         if parsed is None:
             raise ValueError(f"model returned no valid turn: {out.get('parsing_error')}")
-        name = getattr(raw, "response_metadata", {}).get("model_name") or tier
+        name = (
+            out.get("served_by") or getattr(raw, "response_metadata", {}).get("model_name") or tier
+        )
         return Decision(turn=parsed, tokens=tokens, model=str(name), recalled=memories)
 
     def reflect(self, agent, memories) -> str | None:
         if not memories:
             return None
         msg = self.router.chain("deep").invoke(reflection_messages(agent, memories))
-        text = str(getattr(msg, "content", "")).strip().strip('"')
+        text = (msg.text if hasattr(msg, "text") else str(msg)).strip().strip('"')
         return text[:300] or None
 
 

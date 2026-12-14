@@ -7,6 +7,7 @@ colony intervene whisper --to mira --text "Kai is skimming power"
 colony replay --sol 215              show the colony as it was on Sol 215
 colony fork --sol 215 --name what-if branch a new timeline from Sol 215
 colony timelines                     list timelines
+colony keys --ping                   check every provider key with one tiny live call
 colony serve                         API and frontend on http://localhost:8000
 """
 
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .config import get_settings
 from .engine import interventions as iv
 from .engine.chronicle import Chronicle
 from .narrate import line, plain
@@ -38,12 +40,40 @@ def cmd_run(args) -> None:
             _print(season, stored)
     except KeyboardInterrupt:
         print("\nStopped. History so far is saved.")
+    _key_report(mind)
     w = season.timeline.head
     r = w.resources
     print(
         f"\n{w.stamp} | {len(w.living())} alive | O2 {r.oxygen:.0f}% food {r.food:.0f}% "
         f"water {r.water:.0f}% power {r.power:.0f}% morale {r.morale:.0f}%"
     )
+
+
+def _key_report(mind) -> None:
+    """How many calls each key served, so you can see the load spread."""
+    router = getattr(mind, "router", None)
+    if router is None:
+        return
+    print("\nCalls per key:")
+    for chain, rows in router.stats().items():
+        print(f"  {chain}")
+        for r in rows:
+            failed = ""
+            if r["failures"]:
+                failed = f", {r['failures']} failed (last: {r['last_error'][:80]})"
+            print(f"    {r['key']}: {r['calls']} served{failed}")
+
+
+def cmd_keys(args) -> None:
+    settings = get_settings()
+    print("Key pools:", ", ".join(f"{p} {n}" for p, n in settings.key_counts().items()))
+    print(f"Token budget per sol: {settings.sol_token_budget:,}")
+    if not args.ping:
+        return
+    from .agents.llm import ping
+
+    for r in ping(settings):
+        print(f"  {'ok  ' if r['ok'] else 'FAIL'} {r['key']}: {r['detail']}")
 
 
 def cmd_intervene(args) -> None:
@@ -134,6 +164,10 @@ def main(argv: list[str] | None = None) -> None:
     tls = sub.add_parser("timelines", help="list timelines")
     tls.set_defaults(fn=cmd_timelines)
 
+    keys = sub.add_parser("keys", help="show key pools")
+    keys.add_argument("--ping", action="store_true", help="one tiny live call per key")
+    keys.set_defaults(fn=cmd_keys)
+
     srv = sub.add_parser("serve", help="run the API and frontend")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
@@ -142,6 +176,7 @@ def main(argv: list[str] | None = None) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     args = p.parse_args(argv)
+    get_settings().export_tracing()
     args.fn(args)
 
 
