@@ -82,3 +82,38 @@ def test_cli_season_and_export(tmp_path, capsys):
     assert md.read_text(encoding="utf-8").startswith("## Season 1")
     main(["--db", db, "export", "--out", str(out)])
     assert (out / "replay.html").exists() and (out / "replay" / "manifest.json").exists()
+
+
+def test_summary_counts_turns_and_key_calls_separately():
+    from langchain_core.messages import AIMessage
+    from langchain_core.runnables import RunnableLambda
+
+    from colony.agents.llm import Member, Pool, Router
+    from colony.agents.minds import LLMMind
+    from colony.config import Settings
+    from colony.engine.intents import AgentTurn
+
+    def turn(_messages):
+        raw = AIMessage(
+            content="", usage_metadata={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}
+        )
+        return {"raw": raw, "parsed": AgentTurn(thought="Hold the line."), "parsing_error": None}
+
+    def broken(_messages):
+        raise RuntimeError("connection reset")
+
+    fast = Pool([[Member("groq#1", "groq", RunnableLambda(broken)),
+                  Member("groq#2", "groq", RunnableLambda(turn))]])  # fmt: skip
+    deep = Pool([[Member("gemini#1", "google_genai", RunnableLambda(lambda _m: "A thought."))]])
+    router = Router(
+        Settings(_env_file=None), chains={("fast", "AgentTurn"): fast, ("deep", "text"): deep}
+    )
+    result = record_season(":memory:", 0.5, LLMMind(router), chronicle=Chronicle())
+    st = result.stats
+    thoughts = st["types"]["thought"]
+    assert st["model_calls"] == thoughts == fast.members[1].calls  # every turn shows in the table
+    assert st["calls"] == thoughts + deep.members[0].calls
+    assert st["failed"] == fast.members[0].failures > 0
+    md = summary_markdown(result)
+    assert f"Models answered {thoughts} colonist turns" in md
+    assert f"the keys answered {st['calls']} calls; {st['failed']} more failed and went to" in md

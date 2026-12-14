@@ -215,17 +215,21 @@ def season_stats(
             if entry:
                 highlights.append(plain(entry, end))
     router = getattr(mind, "router", None)
+    keys = router.stats() if router else {}
+    attempts = [k for chain in keys.values() for k in chain]
     r = end.resources
     living = end.living()
     return {
         "events": len(events),
         "types": dict(types),
         "thoughts": len(thoughts),
-        "model_calls": sum(served.values()),
+        "model_calls": sum(served.values()),  # colonist turns a model answered
+        "calls": sum(k["calls"] for k in attempts),  # every answered call, reflections too
+        "failed": sum(k["failures"] for k in attempts),  # each retried on another key
         "tokens": sum(t.tokens or 0 for t in thoughts),
         "fallbacks": sum(1 for t in thoughts if t.fallback),
         "served": dict(served),
-        "keys": router.stats() if router else {},
+        "keys": keys,
         "seconds": round(seconds, 1),
         "from": start.stamp,
         "to": end.stamp,
@@ -336,8 +340,10 @@ def summary_markdown(result: SeasonResult, run_url: str | None = None) -> str:
             "",
             "### Model calls",
             "",
-            f"{st['model_calls']} calls, {st['tokens']:,} tokens, "
-            f"{st['fallbacks']} fell back to instinct.",
+            f"Models answered {st['model_calls']} colonist turns "
+            f"({st['tokens']:,} tokens); {st['fallbacks']} fell back to instinct. "
+            f"Counting reflections, the keys answered {st.get('calls', 0)} calls; "
+            f"{st.get('failed', 0)} more failed and went to another key.",
             "",
             "| Chain | Key | Served | Failed |",
             "|---|---|---|---|",

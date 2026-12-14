@@ -31,8 +31,14 @@ from ..config import Settings, get_settings
 Tier = Literal["fast", "small", "deep"]
 warnings.filterwarnings("ignore", message=".*fixed sampling defaults.*")
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
+MIN_WAIT = 0.05  # seconds; when a key we woke for was taken, try again shortly
 RESERVE_TOKENS = 2500  # expected size of one agent turn, reserved when a paced key is picked
 SHORT = {"groq": "groq", "google_genai": "gemini", "openrouter": "openrouter"}
+
+# How each provider is asked for a structured turn. gpt-oss on Groq sometimes names
+# its tool call "functions.AgentTurn", which Groq rejects, so ask it for JSON that
+# follows the schema instead of a tool call.
+STRUCTURED_METHOD = {"groq": "json_schema"}
 
 
 class NoModelAvailable(RuntimeError):
@@ -52,12 +58,14 @@ def build_model(
         "temperature": settings.temperature,
         "rate_limiter": limiter,
         "max_retries": 1,  # the pool fails over faster than a client-side retry loop
-        "timeout": 30,
+        "timeout": settings.timeout.get(provider, 30.0),
     }
     secret = key.get_secret_value()
     if provider == "groq":
         return init_chat_model(model, model_provider="groq", api_key=secret, **common)
     if provider == "google_genai":
+        if settings.gemini_thinking:
+            common["thinking_level"] = settings.gemini_thinking
         return init_chat_model(
             model, model_provider="google_genai", google_api_key=secret, **common
         )
@@ -177,17 +185,23 @@ class Pool:
         errors: list[str] = []
         waited = 0.0
         failed = 0
-        for _ in range(2 * len(self.members) + 4):
+        tries = 0
+        # Only real attempts count against the limit. Waiting is bounded by max_wait:
+        # with more agents than keys, another agent often takes the key we woke for,
+        # and that should mean waiting a little longer, not giving up.
+        while tries < 2 * len(self.members) + 4:
             m = self._pick(desperate=failed >= 2 or waited >= self.patience)
             if m is None:
                 regular = [x.cool_until for x in self.members if not x.reserve]
                 wait = min(regular or [x.cool_until for x in self.members]) - self.clock()
+                wait = max(MIN_WAIT, wait)
                 if waited + wait > self.max_wait:
                     errors.append(f"every key is resting for another {wait:.0f}s")
                     break
-                self.sleep(max(0.0, wait))
-                waited += max(0.0, wait)
+                self.sleep(wait)
+                waited += wait
                 continue
+            tries += 1
             try:
                 out = m.runnable.invoke(payload, config)
             except Exception as exc:
@@ -245,6 +259,10 @@ class Router:
         self._models: dict[tuple[str, str, int], BaseChatModel] = {}
         self._states: dict[tuple[str, str, int], KeyState] = {}
         self._chains: dict[tuple[Tier, str], Any] = dict(chains or {})
+        # Agents think in parallel, and on the first turn they all ask for the same
+        # chain at once. Without this lock each could build its own pool, and calls
+        # made through the copies that lose the race would vanish from the stats.
+        self._lock = threading.RLock()
 
     def _limiter(self, provider: str, index: int) -> InMemoryRateLimiter:
         key = (provider, index)
@@ -270,15 +288,26 @@ class Router:
 
     def chain(self, tier: Tier, schema: type[BaseModel] | None = None):
         name = schema.__name__ if schema else "text"
-        if (tier, name) in self._chains:
+        with self._lock:
+            if (tier, name) not in self._chains:
+                self._chains[(tier, name)] = self._build(tier, schema)
             return self._chains[(tier, name)]
+
+    def _build(self, tier: Tier, schema: type[BaseModel] | None) -> Pool:
         groups: list[list[Member]] = []
         for spec in self.specs(tier):
             provider, _, model = spec.partition(":")
             group = []
             for i, key in enumerate(self.settings.keys(provider)):
                 m = self._model(provider, model, i, key)
-                runnable = m.with_structured_output(schema, include_raw=True) if schema else m
+                runnable = m
+                if schema:
+                    how = (
+                        {"method": STRUCTURED_METHOD[provider]}
+                        if provider in STRUCTURED_METHOD
+                        else {}
+                    )
+                    runnable = m.with_structured_output(schema, include_raw=True, **how)
                 label = f"{SHORT.get(provider, provider)}#{i + 1} {model}"
                 state = self._states.setdefault(
                     (provider, model, i), KeyState(tpm=self.settings.tpm.get(provider, 0))
@@ -291,7 +320,6 @@ class Router:
             raise NoModelAvailable(
                 "no provider key configured; set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY"
             )
-        self._chains[(tier, name)] = pool
         return pool
 
     def stats(self) -> dict[str, list[dict[str, Any]]]:

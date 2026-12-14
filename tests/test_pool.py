@@ -150,3 +150,72 @@ def test_reserve_keys_wait_their_turn():
         sleep=clock.advance,
     )
     assert pool2.invoke("x")["served_by"] == "openrouter#2"  # a daily limit is worth the reserve
+
+
+def test_waiting_for_a_key_another_agent_took_does_not_use_up_tries():
+    from colony.agents.llm import KeyState
+
+    clock = Clock()
+    key = Member("groq#1", "groq", ok("g"), state=KeyState(tpm=8000))
+    key.cool_until = clock.t + 0.5
+    taken = {"times": 15}
+
+    def sleep(seconds):
+        clock.advance(seconds)
+        if taken["times"]:  # another agent grabbed the key just as it came back
+            taken["times"] -= 1
+            key.cool_until = clock.t + 0.5
+
+    pool = Pool([[key]], clock=clock, sleep=sleep)
+    assert pool.invoke("hi")["served_by"] == "groq#1"
+    assert key.calls == 1 and key.failures == 0
+
+
+def _router(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("GROQ_API_KEY=g1\nGROQ_API_KEY_2=g2\nGEMINI_API_KEY=m1\n")
+    return Router(Settings(_env_file=None, env_path=env))
+
+
+def test_parallel_agents_share_one_pool(tmp_path):
+    import threading
+
+    from colony.engine.intents import AgentTurn
+
+    router = _router(tmp_path)
+    start = threading.Barrier(8)
+    pools = []
+
+    def ask():
+        start.wait()
+        pools.append(router.chain("fast", AgentTurn))
+
+    threads = [threading.Thread(target=ask) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len({id(p) for p in pools}) == 1  # every call lands in the stats
+
+
+def test_each_provider_is_asked_the_way_it_answers_best(monkeypatch, tmp_path):
+    from langchain_google_genai import ChatGoogleGenerativeAI
+    from langchain_groq import ChatGroq
+
+    from colony.engine.intents import AgentTurn
+
+    methods = {}
+    for cls in (ChatGroq, ChatGoogleGenerativeAI):
+        original = cls.with_structured_output
+
+        def spy(self, schema, *args, _original=original, _name=cls.__name__, **kwargs):
+            methods[_name] = kwargs.get("method")
+            return _original(self, schema, *args, **kwargs)
+
+        monkeypatch.setattr(cls, "with_structured_output", spy)
+
+    router = _router(tmp_path)
+    router.chain("fast", AgentTurn)
+    assert methods == {"ChatGroq": "json_schema", "ChatGoogleGenerativeAI": None}
+    gemini = router._models[("google_genai", "gemini-3.5-flash-lite", 0)]
+    assert gemini.thinking_level == "low" and gemini.timeout == 90

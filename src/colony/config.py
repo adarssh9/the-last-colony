@@ -58,6 +58,17 @@ class Settings(BaseSettings):
         default_factory=lambda: {"groq": 0.45, "google_genai": 0.2, "openrouter": 0.3}
     )
 
+    # Gemini 3 models think at length before answering unless told otherwise: about
+    # 1,600 hidden tokens on one small turn, slow enough to hit the deadline below.
+    # "low" answers in a second or two. Empty leaves the model's default.
+    gemini_thinking: str = "low"
+
+    # Seconds a call may take. Gemini turns this into a server-side deadline and
+    # answers 504 DEADLINE_EXCEEDED when it runs out, so give it room.
+    timeout: dict[str, float] = Field(
+        default_factory=lambda: {"groq": 30.0, "google_genai": 90.0, "openrouter": 60.0}
+    )
+
     # Tokens per minute per key, so calls are spaced before a provider says 429.
     # Groq free tier: about 8,000 per model per org. 0 means no pacing.
     tpm: dict[str, int] = Field(
