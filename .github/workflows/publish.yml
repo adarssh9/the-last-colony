@@ -1,8 +1,8 @@
 name: Publish
 
 # Builds the replay site from the chronicle and deploys it to Vercel. It runs
-# after every recorded season, when the frontend or the replay export changes
-# on main, and from the Actions tab (Publish > Run workflow).
+# after every recorded season and from the Actions tab (Publish > Run
+# workflow), never on its own. Run it by hand after changing the frontend.
 #
 # Vercel never reads this repository: this job builds the site and uploads the
 # files. It needs the VERCEL_TOKEN secret and the VERCEL_ORG_ID and
@@ -14,13 +14,6 @@ on:
     secrets:
       VERCEL_TOKEN:
         required: false
-  push:
-    branches: [main]
-    paths:
-      - frontend/**
-      - src/colony/replay.py
-      - src/colony/narrate.py
-      - .github/workflows/publish.yml
 
 jobs:
   vercel:

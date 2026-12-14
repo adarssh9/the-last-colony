@@ -4,7 +4,7 @@ name: Season
 # secrets, keeps the chronicle in the "chronicle" release, and publishes the
 # replay. Run it from the Actions tab: Season > Run workflow.
 #
-# The schedule only runs when the repository variable SEASON_SCHEDULE is "on".
+# It only ever runs by hand: time in the colony moves only when you run it.
 # Once Vercel is set up (see publish.yml), every saved season goes live there.
 # Set PUBLISH_PAGES to "true" to deploy the replay to GitHub Pages as well.
 
@@ -37,8 +37,6 @@ on:
       max_minutes:
         description: Stop recording cleanly after this many minutes
         default: "100"
-  schedule:
-    - cron: "17 4 * * *"
 
 concurrency:
   group: season
@@ -49,7 +47,6 @@ env:
 
 jobs:
   check:
-    if: github.event_name != 'schedule' || vars.SEASON_SCHEDULE == 'on'
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.keys.outputs.ready }}
@@ -71,11 +68,6 @@ jobs:
           echo "Keys in secrets:${found:- none}"
           if [ "$MIND" = "llm" ] && [ -z "$found" ]; then
             msg="No provider keys in this repository's secrets yet. Add them (see the README), or run with mind: instinct."
-            if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-              echo "::notice::$msg Skipping this scheduled season."
-              echo "ready=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
             echo "::error::$msg"
             exit 1
           fi

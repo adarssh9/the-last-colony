@@ -128,15 +128,17 @@ workflow**:
 `OPENROUTER_API_KEY`, and `LANGSMITH_API_KEY` for tracing (with an optional
 `LANGSMITH_PROJECT` variable).
 
-**Variables** (optional): `SEASON_SCHEDULE=on` records a season every day at 04:17 UTC;
-`SEASON_SOLS` and `SEASON_MAX_MINUTES` set its size; `PUBLISH_PAGES=true` also deploys
-the replay to GitHub Pages (Pages needs a public repository or a paid plan).
+Nothing runs on a timer: time in the colony moves only when you run a season.
+
+**Variables** (optional): `SEASON_SOLS` and `SEASON_MAX_MINUTES` change the defaults of
+those inputs; `PUBLISH_PAGES=true` also deploys the replay to GitHub Pages (Pages needs a
+public repository or a paid plan).
 
 ### Hosting the replay on Vercel
 
 The [Publish workflow](.github/workflows/publish.yml) builds the replay site from the
-chronicle and deploys it to Vercel. It runs after every saved season, when the frontend
-changes on `main`, and from **Actions → Publish → Run workflow**. Vercel never reads the
+chronicle and deploys it to Vercel. It runs after every saved season and from **Actions →
+Publish → Run workflow** (do that after changing the frontend). Vercel never reads the
 repository, so it works with a private one: the workflow uploads the built files.
 
 | Where | Name | Value |
