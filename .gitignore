@@ -27,7 +27,3 @@ runs/
 .DS_Store
 Thumbs.db
 
-# Assistant tooling, never part of the project
-.claude/
-CLAUDE.md
-AGENTS.md
