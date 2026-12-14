@@ -176,6 +176,8 @@ class Thought(_Event):
     tokens: int = 0
     recalled: list[tuple[int, str, float]] = Field(default_factory=list)
     fallback: str | None = None
+    intents: list[dict] = Field(default_factory=list)  # the structured output, as returned
+    ms: int | None = None  # how long the mind took to answer
 
 
 class Reflected(_Event):
@@ -226,6 +228,16 @@ class ChildBorn(_Event):
     child: Colonist
 
 
+class Woke(_Event):
+    """Who the graph woke this turn and why: the routing decision, for the glass box."""
+
+    type: Literal["woke"] = "woke"
+    turn: int
+    awake: list[str]
+    why: dict[str, list[str]] = Field(default_factory=dict)
+    skipped: list[str] = Field(default_factory=list)  # wanted to think, past the cap
+
+
 class IntentRejected(_Event):
     """The engine refused something an agent tried to do. Shown in the glass box."""
 
@@ -263,13 +275,23 @@ Event = Annotated[
     | TrustChanged
     | Discovery
     | ChildBorn
+    | Woke
     | IntentRejected,
     Field(discriminator="type"),
 ]
 
 EventAdapter: TypeAdapter[Event] = TypeAdapter(Event)
 
-NARRATIVE_ONLY = (Spoke, Thought, Reflected, Whisper, SolStarted, ResourceAlarm, IntentRejected)
+NARRATIVE_ONLY = (
+    Spoke,
+    Thought,
+    Reflected,
+    Whisper,
+    SolStarted,
+    ResourceAlarm,
+    IntentRejected,
+    Woke,
+)
 
 # Happenings that end a calm stretch, whoever caused them: the planet, Earth, a
 # visitor, or the colonists themselves. The storyteller waits on these.

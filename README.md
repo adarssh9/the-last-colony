@@ -108,6 +108,15 @@ them. Without the API it plays an exported replay if it finds one (see below), a
 otherwise the scripted demo; `?demo=1` forces the demo, `?api=<url>` points it at
 another server.
 
+The **glass box** tab draws the LangGraph turn and lights each node as its events
+replay: who the router woke and why (and who waited past the cap), each parallel model
+call with its key, tokens, latency, recalled memories and the structured `AgentTurn` it
+returned, the engine's verdict on every intent, the planet's roll and the physics step.
+**Expand** widens it into two columns.
+
+Keys: **H** hides every panel for a clear view of the colony, **F** goes full screen,
+**G** opens the glass box. Each panel can also be closed on its own.
+
 ## Seasons on GitHub Actions
 
 The [Season workflow](.github/workflows/season.yml) records the colony in CI. Each run

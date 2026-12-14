@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Annotated, Any, TypedDict
@@ -27,7 +28,7 @@ from langgraph.types import Send
 
 from ..engine.chronicle import Stored, Timeline
 from ..engine.council import birth, tally
-from ..engine.events import Reflected
+from ..engine.events import Reflected, Woke
 from ..engine.intents import AgentTurn, resolve
 from ..engine.intents import think as thought_event
 from ..engine.models import Role, WorldState
@@ -89,44 +90,71 @@ ALL_WAKE = {
 }
 
 
-def wake(world: WorldState, new: list[Stored], turn: int, cap: int) -> list[str]:
-    """Who gets to think this turn, most urgent first."""
+def urgency(
+    world: WorldState, new: list[Stored], turn: int
+) -> tuple[dict[str, float], dict[str, list[str]]]:
+    """How much each colonist needs to think this turn, and why."""
     score: dict[str, float] = defaultdict(float)
+    why: dict[str, list[str]] = defaultdict(list)
     living = sorted(c.id for c in world.living())
+
+    def add(cid: str, points: float, reason: str) -> None:
+        score[cid] += points
+        if reason not in why[cid]:
+            why[cid].append(reason)
+
     for s in new:
         e = s.event
         if e.type == "whisper":
-            score[e.to] += 5
+            add(e.to, 5, "a whisper")
         elif e.type == "spoke" and e.channel == "private" and e.to:
-            score[e.to] += 4
+            add(e.to, 4, "a private message")
         elif e.type == "spoke":
             for cid in living:
                 if cid != e.speaker:
-                    score[cid] += 0.6
+                    add(cid, 0.6, "someone spoke")
         elif e.type == "earth_message":
             if e.kind == "letter" and e.to:
-                score[e.to] += 4
+                add(e.to, 4, "a letter from home")
             else:
                 for cid in living:
-                    score[cid] += 2
+                    add(cid, 2, "news from Earth")
         elif e.type in ALL_WAKE:
             for cid in living:
-                score[cid] += 2
+                add(cid, 2, e.type.replace("_", " "))
     for p in world.proposals.values():
         if p.status == "open":
             for c in world.voters():
                 if c.id not in p.votes:
-                    score[c.id] += 3
+                    add(c.id, 3, f"a vote on {p.id}")
     damaged = any(
         b.built and b.health < 99.5 and not b.repairing_by for b in world.buildings.values()
     )
     for c in world.living():
         if damaged and c.role == Role.ENGINEER:
-            score[c.id] += 2.5
+            add(c.id, 2.5, "something needs repair")
     if living:
-        score[living[turn % len(living)]] += 1.2  # someone always gets a moment to think
+        add(living[turn % len(living)], 1.2, "their turn")  # someone always gets a moment
+    return dict(score), dict(why)
+
+
+def woke(world: WorldState, new: list[Stored], turn: int, cap: int) -> Woke:
+    """The routing decision: the most urgent colonists, up to the cap, and why."""
+    score, why = urgency(world, new, turn)
+    living = {c.id for c in world.living()}
     ranked = sorted((cid for cid in score if cid in living), key=lambda cid: (-score[cid], cid))
-    return [cid for cid in ranked if score[cid] >= 1][:cap]
+    wanted = [cid for cid in ranked if score[cid] >= 1]
+    return Woke(
+        turn=turn,
+        awake=wanted[:cap],
+        why={cid: why[cid] for cid in wanted},
+        skipped=wanted[cap:],
+    )
+
+
+def wake(world: WorldState, new: list[Stored], turn: int, cap: int) -> list[str]:
+    """Who gets to think this turn, most urgent first."""
+    return woke(world, new, turn, cap).awake
 
 
 def _query(world: WorldState, agent_id: str) -> str:
@@ -148,9 +176,11 @@ def perceive(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
         steps = [s.seq for s in recent if s.event.type == "time_passed"]
         seen = steps[-1] if steps else max(0, world.seq - 60)
     new = ctx.timeline.events(since=seen)
+    decision = woke(world, new, turn, ctx.max_awake)
+    ctx.timeline.record(decision)
     return {
-        "awake": wake(world, new, turn, ctx.max_awake),
-        "seen": world.seq,
+        "awake": decision.awake,
+        "seen": ctx.timeline.head.seq,  # the decision itself is not news next turn
         "turn": turn + 1,
         "decisions": None,
     }
@@ -169,20 +199,24 @@ def think(payload: dict, runtime: Runtime[Colony]) -> dict[str, Any]:
     refused = [m for m in ctx.memory.recent(agent.id, 40) if m.text.startswith("I couldn't")][-3:]
     recent = refused + [m for m in recent if m not in refused]
     fallback = None
+    started = time.monotonic()
     try:
         decision = ctx.mind.decide(agent, world, recalled, recent)
     except Exception as exc:  # any model failure falls back to instinct
         fallback = f"{type(exc).__name__}: {str(exc)[:160]}"
         decision = ctx.instinct.decide(agent, world, recalled, recent)
+    turn = decision.turn.model_dump(mode="json")
     return {
         "decisions": [
             {
                 "agent": agent.id,
-                "turn": decision.turn.model_dump(mode="json"),
+                "turn": turn,
                 "model": decision.model,
                 "tokens": decision.tokens,
                 "recalled": [(m.sol, m.text, m.score) for m in recalled],
                 "fallback": fallback,
+                "intents": turn["intents"],
+                "ms": round((time.monotonic() - started) * 1000),
             }
         ]
     }
@@ -194,7 +228,8 @@ def act(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
     for d in sorted(state.get("decisions", []), key=lambda d: order.get(d["agent"], 99)):
         who, turn = d["agent"], AgentTurn.model_validate(d["turn"])
         if turn.thought:
-            how = {k: d.get(k) for k in ("model", "tokens", "recalled", "fallback")}
+            keys = ("model", "tokens", "recalled", "fallback", "intents", "ms")
+            how = {k: d[k] for k in keys if d.get(k) is not None}
             tl.record(thought_event(who, turn.thought, **how))
         for intent in turn.intents:
             for event in resolve(tl.head, who, intent):

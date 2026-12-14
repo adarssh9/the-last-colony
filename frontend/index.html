@@ -33,7 +33,7 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 .hb{position:absolute;left:0;top:0;width:96px;padding:4px 7px 6px;border-radius:9px;background:rgba(11,29,32,.88);font:600 13px/1.15 "Chakra Petch",sans-serif;color:#fff;text-align:center;will-change:transform}
 .hb .bar{margin-top:4px}
 .pan{background:linear-gradient(180deg,rgba(22,50,54,.94),rgba(9,24,27,.94));border:1px solid rgba(150,220,205,.24);border-radius:var(--r);box-shadow:0 10px 28px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.08)}
-#top{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+#top{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
 #top>*{pointer-events:auto}
 .brand{padding:9px 14px 10px}
 .brand h1{margin:0;font-size:27px;line-height:1.05;font-weight:700}
@@ -54,7 +54,8 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 .ib:hover{background:rgba(255,255,255,.09)}
 .ib[aria-pressed=true]{background:var(--ink);color:#0b1c1f}
 :focus-visible{outline:2px solid var(--sun);outline-offset:2px}
-#roster{position:absolute;left:12px;top:100px;width:232px;max-height:calc(100% - 270px);overflow:auto;padding:8px}
+#roster{position:absolute;left:8px;top:calc(var(--toph,84px) + 16px);width:220px;max-height:calc(100% - var(--toph,84px) - 92px);overflow:auto;padding:8px}
+#roster.shut,#side.shut{display:none}
 .ph2{margin:2px 6px 6px;font-size:15px;font-weight:600;color:var(--mut)}
 .who{display:grid;grid-template-columns:40px minmax(0,1fr);gap:9px;align-items:center;width:100%;padding:6px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer}
 .who:hover{background:rgba(255,255,255,.07)}
@@ -65,8 +66,11 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 .who .s{opacity:.85}
 .life{height:4px;background:rgba(255,255,255,.13);border-radius:2px;margin-top:4px;overflow:hidden}
 .life i{display:block;height:100%;background:var(--rc)}
-#side,#prof{position:absolute;right:12px;top:100px;bottom:152px;width:356px;display:flex;flex-direction:column;overflow:hidden}
-.tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
+#app{--sidew:344px}
+#app.widebox{--sidew:min(860px,calc(100vw - 250px))}
+#side,#prof{position:absolute;right:8px;top:calc(var(--toph,84px) + 16px);bottom:62px;width:var(--sidew);display:flex;flex-direction:column;overflow:hidden}
+.tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line);align-items:center}
+.tabs .ib{flex:none;width:38px;height:38px}
 .tabs button{flex:1;height:42px;border:0;border-radius:9px;background:none;cursor:pointer;font:600 14px "Chakra Petch",sans-serif;color:var(--mut)}
 .tabs button[aria-selected=true]{background:rgba(255,255,255,.11);color:var(--ink)}
 .feed{flex:1;overflow:auto;padding:10px 10px 14px;display:flex;flex-direction:column;gap:10px}
@@ -99,12 +103,6 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 .sys b{color:var(--ink);font-weight:600;margin-right:4px}
 .glass{flex:1;overflow:auto;padding:10px 12px 14px;display:none}
 #side.g .glass{display:block}#side.g .feed{display:none}
-.pipe{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:3px}
-.pipe li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px;align-items:center;padding:5px 8px;border-radius:9px;transition:background .25s}
-.pipe li i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.25);transition:background .25s}
-.pipe li b{font:600 14px "Chakra Petch",sans-serif;margin-right:6px}
-.pipe li span{font-size:13px;color:var(--mut)}
-.pipe li.on{background:rgba(95,224,192,.16)}.pipe li.on i{background:var(--mint);box-shadow:0 0 0 4px rgba(95,224,192,.25)}
 .agents{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .agent{display:flex;align-items:center;gap:5px;padding:3px 9px 3px 3px;border-radius:20px;background:rgba(255,255,255,.07);font-size:13px;transition:background .3s}
 .agent svg{border-radius:50%}
@@ -122,8 +120,9 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 .tiers span{color:var(--mut)}
 #log{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#bfe9de;background:rgba(0,0,0,.28);border-radius:10px;padding:8px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:0}
 .note{font-size:13px;color:var(--mut);margin:10px 0 0}
-#camc{position:absolute;right:378px;top:100px;display:flex;flex-direction:column;padding:4px;gap:2px}
-#dock{position:absolute;left:256px;right:380px;bottom:78px;display:flex;justify-content:center;pointer-events:none}
+#camc{position:absolute;right:8px;top:calc(var(--toph,84px) + 16px);display:flex;flex-direction:column;padding:4px;gap:2px}
+#app.sideopen #camc,#app:has(#prof:not([hidden])) #camc{right:calc(var(--sidew) + 16px)}
+#dock{position:absolute;left:240px;right:calc(var(--sidew) + 16px);bottom:62px;display:flex;justify-content:center;pointer-events:none}
 .dockin{pointer-events:auto;display:flex;flex-direction:column;gap:6px;max-width:100%;padding:7px}
 .cats{display:flex;align-items:center;gap:4px;min-width:0}
 .cats [role=tab]{height:32px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--mut);font:600 14px "Chakra Petch",sans-serif;cursor:pointer;white-space:nowrap}
@@ -142,25 +141,25 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 .act.cool{opacity:.5;cursor:default}
 .act.cool .cd{animation:cd var(--dur,14s) linear forwards}
 @keyframes cd{from{width:100%}to{width:0}}
-#tl{position:absolute;left:12px;right:12px;bottom:12px;height:58px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 8px}
-.pill{height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;font:600 14px "Chakra Petch",sans-serif;white-space:nowrap}
+#tl{position:absolute;left:8px;right:8px;bottom:8px;height:46px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:4px 6px}
+.pill{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;font:600 14px "Chakra Petch",sans-serif;white-space:nowrap}
 .pill.on{background:var(--acc);border-color:var(--acc);color:#2a0f06}
 .pill:disabled{opacity:.4;cursor:default}
-.track{position:relative;height:44px}
+.track{position:relative;height:36px}
 #marks{position:absolute;left:10px;right:10px;top:50%;height:4px;margin-top:-2px;background:rgba(255,255,255,.15);border-radius:2px}
 #marks span{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:var(--c);border:2px solid #0b1c1f}
 #marks span.fk{border-radius:2px;transform:rotate(45deg)}
 #scrub{position:absolute;inset:0;width:100%;height:100%;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
-#scrub::-webkit-slider-runnable-track{height:44px;background:none}
-#scrub::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:30px;margin-top:7px;border-radius:6px;background:var(--ink);border:3px solid var(--acc)}
+#scrub::-webkit-slider-runnable-track{height:36px;background:none}
+#scrub::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:26px;margin-top:5px;border-radius:6px;background:var(--ink);border:3px solid var(--acc)}
 #scrub::-moz-range-thumb{width:13px;height:25px;border-radius:6px;background:var(--ink);border:3px solid var(--acc)}
 #scrub::-moz-range-track{background:none}
-.ends{position:absolute;left:10px;right:10px;bottom:-3px;display:flex;justify-content:space-between;font-size:13px;color:var(--mut);pointer-events:none}
-#banner{position:absolute;left:50%;top:104px;transform:translate(-50%,-12px);opacity:0;transition:opacity .45s,transform .45s;text-align:center;pointer-events:none;padding:10px 24px 12px;max-width:min(560px,calc(100% - 24px))}
+.ends{position:absolute;left:10px;right:10px;bottom:-5px;display:flex;justify-content:space-between;font-size:13px;color:var(--mut);pointer-events:none}
+#banner{position:absolute;left:50%;top:calc(var(--toph,84px) + 20px);transform:translate(-50%,-12px);opacity:0;transition:opacity .45s,transform .45s;text-align:center;pointer-events:none;padding:10px 24px 12px;max-width:min(560px,calc(100% - 24px))}
 #banner.on{opacity:1;transform:translate(-50%,0)}
 #banner h2{margin:0;font-size:32px;line-height:1.05}
 #banner p{margin:4px 0 0;color:var(--mut)}
-#toasts{position:absolute;left:256px;bottom:222px;display:grid;gap:6px;max-width:360px;pointer-events:none}
+#toasts{position:absolute;left:240px;bottom:66px;display:grid;gap:6px;max-width:360px;pointer-events:none}
 .toast{padding:9px 12px;font-size:14px;animation:tin .35s ease-out}
 .toast b{font-family:"Chakra Petch",sans-serif;color:var(--sun);margin-right:5px}
 @keyframes tin{from{opacity:0;transform:translateY(8px)}}
@@ -199,7 +198,7 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 .row2{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
 #replay{position:absolute;inset:0;pointer-events:none;background:rgba(70,40,18,.34);box-shadow:inset 0 0 180px 50px rgba(28,14,4,.65);display:none}
 #app.rp #replay{display:block}
-#rbadge{position:absolute;left:50%;top:104px;transform:translateX(-50%);padding:10px 16px 12px;text-align:center;display:none;z-index:4;width:min(520px,calc(100% - 24px))}
+#rbadge{position:absolute;left:50%;top:calc(var(--toph,84px) + 20px);transform:translateX(-50%);padding:10px 16px 12px;text-align:center;display:none;z-index:4;width:min(520px,calc(100% - 24px))}
 #app.rp #rbadge{display:block}
 #app.rp #banner{display:none}
 #rbadge h2{margin:0;font-size:24px}
@@ -208,39 +207,99 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 #loader.gone{opacity:0;pointer-events:none}
 #loader h2{font-size:44px;margin:0;line-height:1.05}
 #loader p{margin:0;color:var(--mut)}
-@media (max-width:1180px){#roster{width:200px}#side,#prof{width:316px}#dock{left:222px;right:340px}#camc{right:338px}#toasts{left:222px}#res{flex-wrap:nowrap}.meter{flex:1 1 0;width:auto}}
+@media (max-width:1180px){#roster{width:196px}#app{--sidew:316px}#dock{left:216px}#toasts{left:216px}#res{flex-wrap:nowrap}.meter{flex:1 1 0;width:auto}}
 @media (max-width:1100px){.meter .row span{display:none}}
 @media (max-width:900px){
-#top{left:8px;right:8px;top:8px;flex-wrap:wrap;gap:6px}
-.brand{flex:1 1 auto;padding:7px 11px 8px}.brand h1{font-size:21px}
+#top{left:6px;right:6px;top:6px;flex-wrap:wrap;gap:6px}
+.brand{flex:1 1 0;padding:7px 11px 8px}.brand h1{font-size:21px}.brand p{font-size:12px}
+#speed{padding:3px}#speed .ib{width:36px;height:36px}
 #res{order:3;flex:1 1 100%;flex-wrap:nowrap;gap:5px}
 .meter{flex:1 1 0;width:auto;padding:5px 7px 6px}
-#roster{left:8px;right:8px;top:auto;bottom:216px;width:auto;max-height:none;display:flex;gap:4px;overflow-x:auto;padding:4px}
+#roster{left:6px;right:54px;top:auto;bottom:104px;width:auto;max-height:none;display:flex;gap:4px;overflow-x:auto;padding:4px}
+#roster.shut{display:none}
 #roster .ph2{display:none}
 #who{display:flex;gap:4px}
 .who{flex:none;width:auto;grid-template-columns:30px auto;gap:6px;padding:4px 10px 4px 4px}
 .who svg{width:30px;height:30px}
 .who .r,.who .s,.who .life{display:none}
-#side,#prof{left:8px;right:8px;width:auto;top:auto;bottom:146px;height:min(58%,480px);z-index:6}
-#side.shut{display:none}
-#camc{left:8px;right:8px;top:calc(var(--toph,100px) + 14px);flex-direction:row;flex-wrap:wrap;justify-content:center;background:none;border:0;padding:0}
-#camc .ib{background:var(--pan);border:1px solid var(--line)}
+#side,#prof{left:0;right:0;width:auto;top:auto;bottom:0;height:min(72%,620px);z-index:6;border-radius:16px 16px 0 0}
+#app.widebox #side{height:94%}
+#camc{left:auto;right:6px;top:calc(var(--toph,100px) + 12px);flex-direction:column;flex-wrap:nowrap;background:none;border:0;padding:0;gap:5px}
+#app.sideopen #camc,#app:has(#prof:not([hidden])) #camc{right:6px}
+#camc .ib{width:40px;height:40px;background:var(--pan);border:1px solid var(--line)}
 #camc .ib[aria-pressed=true]{background:var(--ink)}
-#dock{left:8px;right:8px;bottom:74px}
+#dock{left:6px;right:6px;bottom:58px}
 .act{width:68px;height:64px;gap:4px}.act .ti{width:32px;height:32px;border-radius:10px}.cats .hint{display:none}.cats [role=tab]{padding:0 9px;font-size:13px}.joinb span{display:none}.dockin{padding:5px;gap:4px}
-#tl{left:8px;right:8px;bottom:8px;height:58px;gap:6px;padding:6px}
+#tl{left:6px;right:6px;bottom:6px;height:46px;gap:6px;padding:4px}
 .pill{padding:0 10px}
-#toasts{left:8px;right:8px;bottom:310px;max-width:none}
-#tick{display:flex;position:absolute;left:8px;right:62px;bottom:264px;gap:8px;align-items:center;padding:6px 10px;font-size:14px;cursor:pointer;border-radius:12px}
+#toasts{left:6px;right:54px;bottom:152px;max-width:none}
+#tick{display:flex;position:absolute;left:6px;right:54px;bottom:58px;gap:8px;align-items:center;padding:6px 10px;font-size:14px;cursor:pointer;border-radius:12px}
+#app.nudge #tick{bottom:170px}#app.nudge #roster{bottom:216px}#app.nudge #toasts{bottom:264px}
 #tick svg{border-radius:50%;flex:none}
 #tick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #app.sideopen #tick{display:none}
-#banner,#rbadge{top:calc(var(--toph,100px) + 74px)}
+#banner,#rbadge{top:calc(var(--toph,100px) + 16px);max-width:calc(100% - 70px)}
 #banner h2{font-size:26px}
 }
+@media (pointer:coarse){#camc .zm{display:none}}
 @media (max-width:560px){.meter .row span{display:none}.brand p{white-space:normal}#fork{font-size:13px}#live{font-size:13px}}
-@media (min-width:901px){#panelbtn{display:none}}
-@media (prefers-reduced-motion:reduce){#banner,.toast{transition:none;animation:none}}
+#app.zen #top,#app.zen #roster,#app.zen #side,#app.zen #prof,#app.zen #dock,#app.zen #tl,#app.zen #tick,#app.zen #toasts,#app.zen #camc,#app.zen #rbadge{display:none!important}
+#zenbar{position:absolute;right:8px;top:8px;display:none;gap:6px;z-index:8}
+#app.zen #zenbar{display:flex}
+#zenbar .ib{background:var(--pan);border:1px solid var(--line);opacity:.5;transition:opacity .2s}
+#zenbar .ib:hover,#zenbar .ib:focus-visible{opacity:1}
+.ghd{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
+.ghd .gh{margin:0;flex:1}
+.mini{flex:none;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;font:600 13px "Chakra Petch",sans-serif;color:var(--ink)}
+.mini:hover{background:rgba(255,255,255,.12)}
+.mini[aria-pressed=true]{background:var(--ink);color:#0b1c1f}
+#graph{width:100%;height:auto;display:block;margin:2px 0 4px}
+#graph .n rect{fill:rgba(255,255,255,.05);stroke:rgba(150,220,205,.38);stroke-width:1.2;transition:fill .35s,stroke .35s}
+#graph .n .t{fill:var(--ink);font:600 13px "Chakra Petch",sans-serif}
+#graph .n .s{fill:var(--mut);font:10.5px Inter,sans-serif}
+#graph .n.on rect{fill:rgba(95,224,192,.24);stroke:var(--mint);stroke-width:2}
+#graph .sat rect{stroke-dasharray:4 3;fill:rgba(255,255,255,.03)}
+#graph .sat.on rect{fill:rgba(255,209,102,.2);stroke:var(--sun);stroke-dasharray:none;stroke-width:2}
+#graph .term rect{fill:rgba(255,255,255,.1);stroke:none}
+#graph .term .t{font:600 10.5px "Chakra Petch",sans-serif;fill:var(--mut)}
+#graph .e{fill:none;stroke:rgba(150,220,205,.4);stroke-width:1.5}
+#graph .e.d{stroke-dasharray:3 4;stroke:rgba(255,209,102,.35)}
+#graph .e.hot{stroke:var(--mint);stroke-width:2.6;stroke-dasharray:7 5;animation:gflow .55s linear infinite}
+#graph .e.d.hot{stroke:var(--sun)}
+@keyframes gflow{to{stroke-dashoffset:-12}}
+#graph .lbl{fill:var(--mut);font:10px Inter,sans-serif}
+#graph .slot circle{fill:rgba(255,255,255,.07);stroke:rgba(255,255,255,.22);transition:fill .3s}
+#graph .slot text{fill:#0b1c1f;font:700 9px Inter,sans-serif;text-anchor:middle}
+#graph .slot.used circle{fill:color-mix(in srgb,var(--sc,#5fe0c0) 60%,#fff)}
+#graph .slot.on circle{fill:var(--mint);stroke:#fff;stroke-width:2}
+#graph .cnt{fill:var(--mut);font:600 10.5px Inter,sans-serif;text-anchor:end}
+.how{margin:0 0 8px;font-size:13px;color:var(--mut)}
+.how summary{cursor:pointer;color:var(--ink);font:600 13px "Chakra Petch",sans-serif}
+.how p{margin:6px 0 0}
+#turn{display:grid;gap:8px}
+.tcard{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:rgba(255,255,255,.035);font-size:13.5px}
+.tcard h4{margin:0 0 5px;font:600 14px "Chakra Petch",sans-serif;display:flex;align-items:center;gap:6px}
+.tcard h4 svg{border-radius:50%;flex:none}
+.tcard .k{margin:4px 0 0;font-size:12.5px;color:var(--mut)}
+.nd{margin-left:auto;padding:1px 8px;border-radius:20px;background:rgba(95,224,192,.15);color:var(--mint);font:600 11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-style:normal}
+.tcard.pl .nd{background:rgba(180,140,255,.18);color:#cdb4ff}
+.tcard.adv .nd,.tcard.cn .nd{background:rgba(255,209,102,.15);color:var(--sun)}
+.badge{display:inline-block;padding:1px 7px;border-radius:20px;background:rgba(255,255,255,.09);font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#bfe9de;margin:0 4px 3px 0}
+.why{display:flex;flex-wrap:wrap;gap:5px}
+.why span{font-size:12.5px;padding:2px 8px;border-radius:20px;background:rgba(95,224,192,.13)}
+.why span.wait{background:rgba(255,255,255,.06);color:var(--mut)}
+.rec{display:grid;gap:4px;margin-top:4px}
+.rec .row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center;font-size:12.5px}
+.rec .bar{margin:0;height:6px}
+.vrd{margin:4px 0 0;font-size:13px}
+.vrd.ok::before{content:"\2713  ";color:var(--good);font-weight:700}
+.vrd.no::before{content:"\2717  ";color:var(--bad);font-weight:700}
+details.js{margin-top:6px}
+details.js summary{cursor:pointer;font-size:12.5px;color:var(--mut)}
+details.js pre{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(0,0,0,.3);border-radius:8px;padding:6px 8px;margin:5px 0 0;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;color:#d6f5ec}
+#app.widebox .gcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px;align-items:start}
+@media (max-width:900px){#app.widebox .gcols{display:block}}
+@media (prefers-reduced-motion:reduce){#banner,.toast{transition:none;animation:none}#graph .e.hot{animation:none}}
 </style>
 </head>
 <body>
@@ -258,23 +317,35 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 <div class="tabs" role="tablist">
 <button id="tabC" role="tab" aria-selected="true">Council feed</button>
 <button id="tabG" role="tab" aria-selected="false">Glass box</button>
+<button class="ib" id="sideX" aria-label="Hide this panel" title="Hide this panel"></button>
 </div>
 <div class="feed" id="feed" aria-live="polite"></div>
 <div class="glass" id="glass">
-<ul class="pipe" id="pipe"></ul>
+<div class="gcols">
+<div class="gcol">
+<div class="ghd"><h3 class="gh">LangGraph turn, live</h3><button class="mini" id="gwide" aria-pressed="false">Expand</button></div>
+<details class="how"><summary>How to read this</summary><p>Every in-game hour the colony runs this LangGraph <code>StateGraph</code> once. <b>perceive</b> reads new events and routes: only colonists with a reason wake (at most four). <b>think</b> fans out with <code>Send</code>, one model call per awake colonist, in parallel, each returning a typed <code>AgentTurn</code>. <b>act</b> is plain Python: the engine validates every intent and applies or refuses it. <b>remember</b> turns events into each colonist's memories. <b>planet</b> may roll an event. <b>advance</b> runs physics for the hour. Dashed boxes are the services and stores the nodes call; everything is appended to the chronicle.</p></details>
+<div id="gwrap"></div>
 <div class="agents" id="agents"></div>
 <div class="stats" id="stats"></div>
-<h3 class="gh" id="memh">Memory recall</h3>
-<div class="mem" id="mem"><p class="note">Waiting for an agent to think.</p></div>
 <h3 class="gh">Model tier and memory window by age</h3>
 <div class="tiers" id="tiers"></div>
+</div>
+<div class="gcol">
+<h3 class="gh" id="turnh">This turn</h3>
+<div id="turn"><p class="note">Waiting for the next turn.</p></div>
+<h3 class="gh" id="memh">Memory recall</h3>
+<div class="mem" id="mem"><p class="note">Waiting for an agent to think.</p></div>
 <h3 class="gh">Event log (append-only)</h3>
 <pre id="log"></pre>
 <p class="note">Prototype: agents, numbers and answers are scripted sample data. In the real build LangGraph drives every line here.</p>
 </div>
+</div>
+</div>
 </aside>
 <aside id="prof" class="pan" hidden aria-label="Colonist profile"></aside>
 <div id="camc" class="pan"></div>
+<div id="zenbar"></div>
 <div id="banner" class="pan" aria-live="polite"><h2></h2><p></p></div>
 <div id="rbadge" class="pan"><h2></h2><p></p></div>
 <div id="toasts" aria-live="polite"></div>
@@ -840,7 +911,7 @@ const tag=document.createElement('div');tag.className='tag';tag.style.setPropert
 people.push(c);P[c.id]=c;regEnv();return c;}
 
 /* ---------- UI helpers ---------- */
-const IC={pause:'<path d="M8 5v14M16 5v14"/>',rotL:'<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>',rotR:'<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',cam:'<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',snd:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h7"/>',
+const IC={pause:'<path d="M8 5v14M16 5v14"/>',rotL:'<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>',rotR:'<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',cam:'<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',snd:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h7"/>',full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',zen:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16M3 21L21 3"/>',users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.3c2.6.1 4.6 1.8 5.1 4.7"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
 meteor:'<circle cx="15.5" cy="15.5" r="4"/><path d="M3 3l9 9M7 2l6 6M2 7l6 6"/>',quake:'<path d="M2 13h4l2-6 3 11 3-14 3 10 2-3h3"/>',storm:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',rain:'<path d="M6 14a4.5 4.5 0 1 1 1.2-8.8A6 6 0 0 1 18 7.5a3.5 3.5 0 0 1 0 6.5z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',pod:'<path d="M5 10a7 7 0 0 1 14 0z"/><path d="M5 10l5 5M19 10l-5 5"/><rect x="9" y="15" width="6" height="6" rx="1"/>',beast:'<ellipse cx="10.5" cy="12" rx="6" ry="3.5"/><path d="M15.5 10.5l3-5 2.5 1M6 15l-1 5M10 15.5v4.5M14 15l1 5"/>',signal:'<path d="M12 12v9M9 21h6"/><circle cx="12" cy="10" r="2"/><path d="M7.5 5.5a6.5 6.5 0 0 0 0 9M16.5 5.5a6.5 6.5 0 0 1 0 9M4.5 2.5a11 11 0 0 0 0 15M19.5 2.5a11 11 0 0 1 0 15"/>',join:'<circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
 o2:'<circle cx="9" cy="12" r="5.5"/><path d="M16 14.5a2 2 0 1 1 3.4 1.4L16 19.5h4"/>',food:'<path d="M12 21c-5 0-8-4-8-9 4 0 8 3 8 9zM12 21c5 0 8-4 8-9-4 0-8 3-8 9zM12 12V3"/>',water:'<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',power:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',morale:'<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
 lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',aurora:'<path d="M3 16c3-8 6-10 9-6s6 2 9-6"/><path d="M3 21c3-6 6-7 9-4s6 1 9-4"/>',letter:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',blueprint:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17V9h6v8M13 12h4v5M3 9h4"/>',
@@ -870,20 +941,32 @@ const gens=people.some(c=>c.role==='child')?2:1;const mode=DATA.on?` · ${DATA.l
 const speedBtns=[];
 for(const[v,lab]of[[0,'pause'],[1,'1×'],[2,'2×'],[4,'4×']]){const b=el('button','ib');b.setAttribute('aria-pressed',v===1);b.setAttribute('aria-label',v?`Speed ${v}×`:'Pause');if(v)b.textContent=lab;else b.innerHTML=svg('pause',18);b.onclick=()=>{if(v===0){paused=true;}else{paused=false;speed=v;}speedBtns.forEach(x=>x.b.setAttribute('aria-pressed',x.v===(paused?0:speed)));};$('#speed').append(b);speedBtns.push({b,v});}
 // camera controls
-const camBtns=[['rotL','Rotate left',()=>{camS.yawTo+=Math.PI/4;}],['rotR','Rotate right',()=>{camS.yawTo-=Math.PI/4;}],['plus','Zoom in',()=>zoomBy(1.6)],['minus','Zoom out',()=>zoomBy(1/1.6)],['cam','Director camera follows the action',null,'dir'],['eye','Show private thoughts',null,'th'],['snd','Sound',null,'snd'],['panel','Council feed',null,'panel']];
+const camBtns=[['rotL','Rotate left',()=>{camS.yawTo+=Math.PI/4;}],['rotR','Rotate right',()=>{camS.yawTo-=Math.PI/4;}],['plus','Zoom in',()=>zoomBy(1.6)],['minus','Zoom out',()=>zoomBy(1/1.6)],['cam','Director camera follows the action',null,'dir'],['eye','Show private thoughts',null,'th'],['snd','Sound',null,'snd'],['panel','Council feed and glass box (G)',null,'panel'],['users','Colonists',null,'people'],['zen','Hide all panels (H)',null,'zen']];
+const canFull=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);if(canFull)camBtns.push(['full','Full screen (F)',null,'full']);
 const toggles={};
-for(const[ic,lab,fn,key]of camBtns){const b=el('button','ib');b.innerHTML=svg(ic,19);b.setAttribute('aria-label',lab);b.title=lab;if(key==='panel')b.id='panelbtn';if(key){toggles[key]=b;}b.onclick=()=>{if(fn)return fn();if(key==='dir')setDirector(!director);if(key==='th'){showThoughts=!showThoughts;b.setAttribute('aria-pressed',showThoughts);document.querySelectorAll('.msg.th').forEach(m=>m.hidden=!showThoughts);}if(key==='snd')toggleSound();if(key==='panel')setSide(!sideOpen);};$('#camc').append(b);}
+for(const[ic,lab,fn,key]of camBtns){const b=el('button','ib'+(ic==='plus'||ic==='minus'?' zm':''));b.innerHTML=svg(ic,19);b.setAttribute('aria-label',lab);b.title=lab;if(key==='panel')b.id='panelbtn';if(key){toggles[key]=b;}b.onclick=()=>{if(fn)return fn();if(key==='dir')setDirector(!director);if(key==='th'){showThoughts=!showThoughts;b.setAttribute('aria-pressed',showThoughts);document.querySelectorAll('.msg.th').forEach(m=>m.hidden=!showThoughts);}if(key==='snd')toggleSound();if(key==='panel')setSide(!sideOpen);if(key==='people')setPeople(!peopleOpen);if(key==='zen')setZen(true);if(key==='full')toggleFull();};$('#camc').append(b);}
 toggles.dir.setAttribute('aria-pressed','true');toggles.th.setAttribute('aria-pressed','true');toggles.snd.setAttribute('aria-pressed','false');toggles.panel.setAttribute('aria-pressed','false');
 function setDirector(on){director=on;toggles.dir.setAttribute('aria-pressed',on);}
 const narrow=()=>matchMedia('(max-width:900px)').matches;
 function setSide(open){sideOpen=open;$('#side').classList.toggle('shut',!open);$('#app').classList.toggle('sideopen',open);toggles.panel.setAttribute('aria-pressed',open);}
-setSide(!narrow());
+let peopleOpen=true;function setPeople(open){peopleOpen=open;$('#roster').classList.toggle('shut',!open);toggles.people.setAttribute('aria-pressed',open);}
+let zen=false;function setZen(on){zen=on;$('#app').classList.toggle('zen',on);toggles.zen.setAttribute('aria-pressed',on);if(on)zenBtns[0].focus();}
+const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+function toggleFull(){if(!canFull)return;if(isFull())(document.exitFullscreen||document.webkitExitFullscreen).call(document);else{const r=document.documentElement;(r.requestFullscreen||r.webkitRequestFullscreen).call(r);}}
+const zenBtns=[];for(const[ic,lab,fn]of[['zen','Show the panels again (H)',()=>setZen(false)],...(canFull?[['full','Full screen (F)',toggleFull]]:[])]){const b=el('button','ib');b.innerHTML=svg(ic,19);b.setAttribute('aria-label',lab);b.title=lab;b.onclick=fn;$('#zenbar').append(b);zenBtns.push(b);}
+function syncFull(){const on=isFull();if(toggles.full)toggles.full.setAttribute('aria-pressed',on);if(zenBtns[1])zenBtns[1].setAttribute('aria-pressed',on);}
+document.addEventListener('fullscreenchange',syncFull);document.addEventListener('webkitfullscreenchange',syncFull);
+$('#sideX').innerHTML=svg('x',18);$('#sideX').onclick=()=>setSide(false);
+addEventListener('keydown',e=>{const t=e.target;if(e.ctrlKey||e.metaKey||e.altKey||(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)))return;const k=e.key.toLowerCase();
+if(k==='h'){setZen(!zen);e.preventDefault();}else if(k==='f'&&canFull){toggleFull();e.preventDefault();}else if(k==='g'){if(zen)setZen(false);setSide(true);$('#tabG').click();e.preventDefault();}});
+setSide(!narrow());setPeople(!narrow());$('#app').classList.add('nudge');
 const topRO=new ResizeObserver(()=>{$('#app').style.setProperty('--toph',$('#top').offsetHeight+'px');});topRO.observe($('#top'));
 $('#tick').onclick=()=>setSide(true);$('#tick').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSide(true);}};
 
 // tabs
 $('#tabC').onclick=()=>{$('#side').classList.remove('g');$('#tabC').setAttribute('aria-selected','true');$('#tabG').setAttribute('aria-selected','false');};
 $('#tabG').onclick=()=>{$('#side').classList.add('g');$('#tabG').setAttribute('aria-selected','true');$('#tabC').setAttribute('aria-selected','false');};
+$('#gwide').onclick=()=>{const on=!$('#app').classList.contains('widebox');$('#app').classList.toggle('widebox',on);$('#gwide').setAttribute('aria-pressed',on);$('#gwide').textContent=on?'Collapse':'Expand';};
 
 // roster
 function drawRoster(){const w=$('#who');w.innerHTML='';for(const c of people){const b=el('button','who');b.style.setProperty('--rc',ROLE[c.role].c);b.innerHTML=`${avatar(c,40)}<div><div class="n"></div><div class="r"></div><div class="s"></div><div class="life"><i></i></div></div>`;b.querySelector('.n').textContent=c.first;b.querySelector('.r').textContent=`${ROLE[c.role].l} · ${c.age}`;b.querySelector('.life i').style.width=Math.min(100,c.age/c.span*100)+'%';c.sEl=b.querySelector('.s');b.setAttribute('aria-label',`${c.name}, ${ROLE[c.role].l}, age ${c.age}. Open profile.`);b.onclick=()=>openProfile(c);w.append(b);}}
@@ -903,9 +986,29 @@ function sys(title,text,color){const a=el('article','sys');if(color)a.style.setP
 function card(cls,k,title,detail){const a=el('article','card '+(cls||''));a.append(el('p','k',k),el('h4',null,title),el('p','d',detail));feedAdd(a,k+': '+title);return a;}
 
 // glass box
-const PIPE=[['perceive','Perceive','engine state to each agent'],['route','Who thinks?','events wake agents'],['recall','Recall','memory search, k by age'],['think','Think','LLM call with persona'],['act','Act','Pydantic intent'],['council','Council','debate, vote, veto'],['resolve','Resolve','engine validates'],['remember','Remember','memories + checkpoint'],['planet','Planet','storyteller rolls the dice'],['narrate','Narrate','historian writes']];
-const pipeEl={};for(const[k,b,s]of PIPE){const li=el('li');li.innerHTML=`<i></i><div><b></b><span></span></div>`;li.querySelector('b').textContent=b;li.querySelector('span').textContent=s;$('#pipe').append(li);pipeEl[k]=li;}
-let stageT=null;function stage(k){for(const x in pipeEl)pipeEl[x].classList.toggle('on',x===k);}
+const GN={perceive:[50,40,148,40,'perceive','reads events, routes'],think:[50,118,148,52,'think',''],act:[50,204,148,40,'act','engine validates intents'],remember:[50,272,148,40,'remember','memories, reflections'],planet:[50,340,148,40,'planet','storyteller rolls'],advance:[50,408,148,40,'advance','physics, one hour']};
+const GS={router:[222,112,114,40,'model router','Groq, Gemini, OR'],memory:[222,204,114,40,'memory store','one per colonist'],chronicle:[222,338,114,44,'chronicle','SQLite event log']};
+const GE={'e-start':'M124,24V40','e-pt':'M124,80V118','e-ta':'M124,170V204','e-ar':'M124,244V272','e-rp':'M124,312V340','e-pa':'M124,380V408','e-loop':'M50,428H22Q14,428 14,420V68Q14,60 22,60H50','e-skip':'M50,72H41Q34,72 34,79V353Q34,360 41,360H50',
+'d-tr':'M198,134H222','d-tm':'M198,158C212,162 208,216 222,220','d-rm':'M198,292C212,290 208,236 222,230','d-ac':'M198,226C214,232 206,344 222,350','d-plc':'M198,360H222','d-adc':'M198,428C214,428 208,374 222,372'};
+const gEl={},eEl={},gT={},slots=[];
+(function buildGraph(){const NS='http://www.w3.org/2000/svg',mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.append(e);return e;};
+const g=mk('svg',{id:'graph',viewBox:'0 0 340 466',role:'img','aria-label':'The LangGraph StateGraph that runs one colony turn, lit up as events replay'});
+const defs=mk('defs',{},g),m=mk('marker',{id:'ah',viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},defs);mk('path',{d:'M0,0L8,4L0,8z',fill:'rgba(150,220,205,.7)'},m);
+for(const id in GE){const d=id.startsWith('d-');const p=mk('path',{d:GE[id],class:'e'+(d?' d':''),...(d?{}:{'marker-end':'url(#ah)'})},g);eEl[id]=p;}
+const lab=(x,y,t,r)=>{const e=mk('text',{x,y,class:'lbl',...(r?{transform:`rotate(-90 ${x} ${y})`,'text-anchor':'middle'}:{})},g);e.textContent=t;};
+lab(130,102,'Send x N');lab(10,244,'next hour',1);lab(30,216,'nobody awake',1);lab(200,128,'LLM');
+const t0=mk('g',{class:'term'},g);mk('rect',{x:99,y:4,width:50,height:20,rx:10},t0);const tt=mk('text',{x:124,y:18,class:'t','text-anchor':'middle'},t0);tt.textContent='START';
+for(const[k,[x,y,w,h,t,sub]]of Object.entries(GN)){const n=mk('g',{class:'n'},g);mk('rect',{x,y,width:w,height:h,rx:10},n);const a=mk('text',{x:x+12,y:y+17,class:'t'},n);a.textContent=t;if(sub){const b=mk('text',{x:x+12,y:y+32,class:'s'},n);b.textContent=sub;}gEl[k]=n;
+if(k==='think'){const c=mk('text',{x:x+w-10,y:y+17,class:'cnt'},n);c.textContent='';gEl.thinkCount=c;for(let i=0;i<4;i++){const s=mk('g',{class:'slot'},n);mk('circle',{cx:x+20+i*28,cy:y+36,r:9},s);const st=mk('text',{x:x+20+i*28,y:y+39},s);slots.push({g:s,t:st,id:null});}}}
+for(const[k,[x,y,w,h,t,sub]]of Object.entries(GS)){const n=mk('g',{class:'n sat'},g);mk('rect',{x,y,width:w,height:h,rx:10},n);const a=mk('text',{x:x+9,y:y+17,class:'t'},n);a.textContent=t;const b=mk('text',{x:x+9,y:y+31,class:'s'},n);b.textContent=sub;gEl[k]=n;}
+$('#gwrap').append(g);})();
+function glow(k,edges){const n=gEl[k];if(n){n.classList.add('on');clearTimeout(gT[k]);gT[k]=setTimeout(()=>n.classList.remove('on'),1400);}
+for(const id of edges||[]){const p=eEl[id];if(!p)continue;p.classList.add('hot');clearTimeout(gT[id]);gT[id]=setTimeout(()=>p.classList.remove('hot'),1200);}}
+function setSlots(awake,waiting){slots.forEach((s,i)=>{const id=awake[i]||null,c=id&&P[id];s.id=id;s.t.textContent=c?c.first[0]:id?id[0].toUpperCase():'';s.g.classList.toggle('used',!!id);if(c)s.g.style.setProperty('--sc',ROLE[c.role].c);});
+gEl.thinkCount.textContent=awake.length?`x ${awake.length}${waiting&&waiting.length?` (+${waiting.length} wait)`:''}`:'idle';}
+function slotOn(id){const s=slots.find(x=>x.id===id);if(!s)return;s.g.classList.add('on');setTimeout(()=>s.g.classList.remove('on'),1300);}
+const STAGE_NODE={perceive:['perceive',['e-start']],route:['perceive',['e-pt']],recall:['memory',['d-tm']],think:['think',['e-pt','d-tr']],act:['act',['e-ta']],council:['act',['e-ta']],resolve:['act',['d-ac']],remember:['remember',['e-ar','d-rm']],planet:['planet',['e-rp']],narrate:['chronicle',['d-ac']]};
+function stage(k){const m=STAGE_NODE[k];if(m)glow(m[0],m[1]);}
 function flow(keys,ms){keys.forEach((k,i)=>setTimeout(()=>stage(k),i*(ms||260)));}
 function drawAgents(){const a=$('#agents');a.innerHTML='';for(const c of people){const s=el('span','agent');s.innerHTML=avatar(c,22);s.append(document.createTextNode(c.first));c.aEl=s;a.append(s);}
 const t=$('#tiers');t.innerHTML='';for(const c of people){const d=el('div');d.append(el('b',null,c.first),el('span',null,`${c.model} model · k=${c.k}${c.role==='elder'?' (shrinking)':c.role==='child'?' (grows with age)':''}`));t.append(d);}}
@@ -916,6 +1019,56 @@ let lat=940;
 function drawStats(){if(DATA.on){statEl.tok.textContent=(DATA.tokens/1000).toFixed(1)+'k';statEl.calls.textContent=DATA.calls.toLocaleString();statEl.cost.textContent=(DATA.lastKey||'—').split(' ')[0];statEl.lat.textContent=DATA.live?'live':DATA.static?'replay':'recording';statEl.tick.textContent='#'+DATA.seq.toLocaleString();statEl.ck.textContent='#'+DATA.head.toLocaleString();return;}statEl.tok.textContent=(tokensN/1000).toFixed(1)+'k';statEl.calls.textContent=callsN.toLocaleString();statEl.cost.textContent='$'+(tokensN*0.0000021).toFixed(2);statEl.lat.textContent=lat+' ms';statEl.tick.textContent=tick.toLocaleString();statEl.ck.textContent='#'+ckpt;}
 function spend(n){tokensN+=n;callsN++;ckpt++;lat=Math.round(rnd(620,1900));}
 function recall(c,list){const m=$('#mem');m.innerHTML='';$('#memh').textContent=`Memory recall: ${c.first}, top ${Math.min(list.length,c.k)} of k=${c.k}`;for(const[t,s]of list.slice(0,Math.max(1,Math.min(3,c.k)))){const r=el('div','row');const l=el('div',null,t);const b=el('div','bar');const i=el('i');i.style.width=Math.round(s*100)+'%';b.append(i);r.append(l,b);m.append(r);}}
+const GX={ended:true,cards:{},lastPlanet:-9,council:null,adv:null};
+const nm=id=>P[id]?P[id].first:(id||'?');const hhmm=h=>{const H=Math.floor(h),M=Math.floor((h-H)*60);return String(H).padStart(2,'0')+':'+String(M).padStart(2,'0');};
+const clip=(t,n)=>{t=String(t||'');return t.length>n?t.slice(0,n-1)+'…':t;};
+function tcard(cls,node,title,c){const d=el('div','tcard '+(cls||''));const h=el('h4');if(c)h.innerHTML=avatar(c,20);h.append(document.createTextNode(title));h.append(el('i','nd',node));d.append(h);$('#turn').append(d);return d;}
+function turnNew(e){const box=$('#turn');box.innerHTML='';GX.cards={};GX.council=null;GX.adv=null;GX.planet=null;GX.ended=false;
+$('#turnh').textContent='This turn'+(e?` · Sol ${e.sol}, ${hhmm(e.hour)}`:'');
+const d=tcard('','perceive → route','Who thinks this hour');
+if(e&&e.type==='woke'){const aw=e.awake||[],sk=e.skipped||[];
+if(!aw.length)d.append(el('p','k','Nobody had a reason to think, so the conditional edge skips straight to the planet node. No model call, no tokens.'));
+else{const w=el('div','why');for(const id of aw){w.append(el('span',null,`${nm(id)}: ${(e.why&&e.why[id]||[]).join(', ')}`));}for(const id of sk)w.append(el('span','wait',`${nm(id)} waits: ${(e.why&&e.why[id]||[]).join(', ')}`));d.append(w);
+d.append(el('p','k',`${aw.length} Send branch${aw.length>1?'es':''} run in parallel${sk.length?`; ${sk.length} more wanted to think but the cap is ${aw.length}`:''}.`));}
+setSlots(aw,sk);}
+else{d.append(el('p','k','Who woke and why is recorded for seasons from this version on; older seasons show the calls below.'));setSlots([],[]);}}
+function callCard(e){const c=P[e.actor],ev=e.event||{};const d=tcard('call','think',' '+nm(e.actor),c);
+const meta=el('div');const parts=String(e.model||'instinct').split(' ');const key=parts[0],model=parts.slice(1).join(' ');
+for(const t of[key,model,e.tokens?Number(e.tokens).toLocaleString()+' tokens':'',ev.ms!=null?(ev.ms/1000).toFixed(1)+' s':''])if(t)meta.append(el('span','badge',t));d.append(meta);
+if(e.fallback)d.append(el('p','vrd no','Every key failed, instinct answered: '+clip(e.fallback,140)));
+if(e.recalled&&e.recalled.length){const r=el('div','rec');r.append(el('p','k',`Recalled ${e.recalled.length} memories, ranked by recency + importance + relevance:`));for(const[sl,t,sc]of e.recalled.slice(0,4)){const row=el('div','row');row.append(el('div',null,`Sol ${sl}: ${clip(t,90)}`));const b=el('div','bar');const i=el('i');i.style.width=Math.round(sc*100)+'%';b.append(i);row.append(b);r.append(row);}d.append(r);}
+const out={thought:e.text};if(ev.intents&&ev.intents.length)out.intents=ev.intents;const det=el('details','js');det.append(el('summary',null,'Structured output (AgentTurn, validated by Pydantic)'+(ev.intents?'':' · intents not recorded in older seasons')));det.append(el('pre',null,JSON.stringify(out,null,2)));d.append(det);
+d.append(el('div','vrds'));GX.cards[e.actor]=d;}
+function gverdict(e){const ev=e.event||{};let ok=true,txt='';
+switch(e.type){case 'spoke':txt=`say (${ev.channel}${ev.to?' to '+nm(ev.to):''}): "${clip(ev.text,90)}"`;break;
+case 'proposal_made':txt=`propose "${clip(ev.proposal&&ev.proposal.title,60)}" (effect: ${ev.proposal&&ev.proposal.effect&&ev.proposal.effect.kind}) → opened as ${ev.proposal&&ev.proposal.id}`;break;
+case 'vote_cast':txt=`vote ${ev.yes?'yes':'no'} on ${ev.proposal}${ev.reason?': '+clip(ev.reason,70):''}`;break;
+case 'repair_assigned':txt=`repair ${ev.building} → assigned`;break;
+case 'discovery':txt=`research → discovery: ${ev.title}`;break;
+case 'trust_changed':txt=`feel: trust in ${nm(ev.target)} ${ev.delta>0?'+':''}${Math.round(ev.delta*100)} (${clip(ev.reason,60)})`;break;
+case 'intent_rejected':ok=false;txt='refused by the engine: '+ev.reason;break;
+case 'proposal_resolved':case 'child_born':{if(!GX.council){GX.council=tcard('cn','act → council','Council tally');}GX.council.append(el('p','vrd ok',e.type==='child_born'?`A child is born: ${e.text}`:`${e.title||e.proposal}: ${e.text}${e.approved?', effect applied':''}`));return;}
+default:return;}
+let d=GX.cards[e.actor];if(!d){d=tcard('call','act',' '+nm(e.actor),P[e.actor]);d.append(el('div','vrds'));GX.cards[e.actor]=d;}
+const v=el('p','vrd '+(ok?'ok':'no'));v.textContent=txt;(d.querySelector('.vrds')||d).append(v);}
+function planetCard(e){const ev=e.event||{};const d=tcard('pl','planet','The planet storyteller');GX.planet=d;
+const calm=ev.calm_hours==null?'a long quiet':`${Math.round(ev.calm_hours)} quiet hours`;
+d.append(el('p',null,`After ${calm}, the odds this hour were ${Math.round((ev.odds||0)*100)}%. Comfort ${Math.round((ev.comfort||0)*100)}% set the mood to "${ev.mood}". The seeded dice came up under the odds.`));
+d.append(el('p','vrd ok',e.text));}
+function advCard(e){if(!GX.adv){GX.adv=tcard('adv','advance','Physics');GX.adv.append(el('p','k',`${e.event&&e.event.hours||1} in-game hour of resource flows, repairs and aging. The next turn starts from this state.`));}}
+const PLANET_T=new Set(['meteor_shower','quake','weather','breakdown','resource_shift','earth_message','creature_arrived','artifact_found','colonist_joined']);
+const ACT_T=new Set(['spoke','proposal_made','vote_cast','proposal_resolved','repair_assigned','discovery','trust_changed','intent_rejected','child_born']);
+const ADV_T=new Set(['time_passed','sol_started','building_repaired','structure_completed','resource_alarm','colonist_died','came_of_age']);
+function gplay(e){const t=e.type;
+if(t==='woke'){turnNew(e);glow('chronicle');glow('perceive',['e-start','e-loop']);setTimeout(()=>glow((e.awake||[]).length?'think':'planet',[(e.awake||[]).length?'e-pt':'e-skip']),350);return;}
+if(GX.ended&&t!=='time_passed')turnNew(null);
+if(t==='thought'){glow('think',['e-pt','d-tr']);glow('router');if(e.recalled&&e.recalled.length)glow('memory',['d-tm']);slotOn(e.actor);callCard(e);}
+else if(t==='reflected'){glow('remember',['e-ar','d-rm']);glow('memory');const d=GX.cards[e.actor];if(d)d.append(el('p','k','Reflection written to memory: '+clip(e.text,120)));}
+else if(ACT_T.has(t)){glow('act',['e-ta','d-ac']);glow('chronicle');gverdict(e);}
+else if(t==='planet_stirred'){glow('planet',['e-rp','d-plc']);glow('chronicle');GX.lastPlanet=e.seq;planetCard(e);}
+else if(PLANET_T.has(t)){const fromPlanet=e.seq===GX.lastPlanet+1;glow(fromPlanet?'planet':'chronicle',fromPlanet?['d-plc']:[]);glow('chronicle');if(fromPlanet&&GX.planet)GX.planet.append(el('p','k','→ '+e.text));else{const d=tcard('','chronicle','A visitor nudge');d.append(el('p',null,e.text));}}
+else if(ADV_T.has(t)){glow('advance',['e-pa','d-adc']);glow('chronicle');advCard(e);if(t==='time_passed')GX.ended=true;else GX.adv.append(el('p','vrd ok',e.text));}
+else glow('perceive');}
 const logEl=$('#log');const logLines=[];
 function logEvent(type,obj){if(DATA.on){stage('perceive');return;}tick+=Math.round(rnd(3,40));logLines.push(`#${tick} ${type} ${JSON.stringify(obj||{})}`);while(logLines.length>40)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=logEl.scrollHeight;stage('perceive');}
 
@@ -1567,7 +1720,7 @@ for(const e of ch.events){if(e.seq<=since||e.seq<=D.lastQueued)continue;D.lastQu
 while(D.queue.length>300){await new Promise(r=>setTimeout(r,400));if(gen!==D.feedGen)return;}}}
 catch(err){toast('Replay',' Could not load part of the recording: '+err.message);}
 if(gen!==D.feedGen)return;D.head=m.head.seq;D.headT=m.head.sol*24+m.head.hour;D.edge=Math.max(D.edge,D.headT);D.fedAll=true;}
-function setupReplay(){const d=$('#dock');if(d)d.style.display='none';const m=DATA.rep.manifest;
+function setupReplay(){const d=$('#dock');if(d)d.style.display='none';$('#app').classList.remove('nudge');const m=DATA.rep.manifest;
 for(const x of m.seasons||[]){const at=+((String(x.start_stamp).match(/Sol (\d+)/)||[])[1]);if(at)addMark(at,'Season '+x.id+' recorded '+String(x.started||'').slice(0,10),'#9fb4ff');}}
 function replayLine(r){const top=Object.entries(r.served||{}).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>k.split(' ')[0]+' '+v).join(' · ');
 return`Replay · ${r.seasons} season${r.seasons===1?'':'s'} recorded${r.recorded?' · last on '+String(r.recorded).slice(0,10):''}${top?' · calls served: '+top:' · on instinct'} · a static page, no server.`;}
@@ -1593,7 +1746,7 @@ D.fedAll=false;if(D.static){staticFeed(w.seq);return;}
 const es=new EventSource(D.base+'/api/stream?'+qstr({timeline:D.timeline,since:w.seq}));
 es.onmessage=m=>{let e;try{e=JSON.parse(m.data);}catch(err){return;}if(e.seq<=D.lastQueued)return;D.lastQueued=e.seq;D.queue.push(e);D.edge=Math.max(D.edge,e.sol*24+e.hour);};
 es.addEventListener('head',m=>{D.head=Math.max(D.head,+m.data||0);});D.es=es;}
-const PACE={say:1.25,private:1.35,thought:1.1,proposal:1.5,verdict:1.6,discovery:1.7,birth:1.9,death:1.9,whisper:1.5,earth:1.3};
+const PACE={say:1.25,private:1.35,thought:1.1,proposal:1.5,verdict:1.6,discovery:1.7,birth:1.9,death:1.9,whisper:1.5,earth:1.3,planet:1.2,graph:.35,vote:.45,tick:.08};
 function dataTick(dt,dtR){const D=DATA;if(!D.ready)return;const key=e=>e.sol*24+e.hour;
 let due=0;for(let i=0;i<D.queue.length&&i<8;i++){if(key(D.queue[i])<=D.t+1e-6)due++;else break;}
 const edge=D.live?Math.max(D.edge,D.headT):D.edge,boost=D.live?Math.min(8,Math.max(1,(edge-D.t)/1.5)):1;
@@ -1665,7 +1818,7 @@ for(const m of ms){const c=m.type==='colonist_died'?MARK_COLORS.death:m.type==='
 const STAGES={thought:['route','recall','think','act'],reflected:['recall','remember'],spoke:['think','act'],proposal_made:['council'],proposal_resolved:['resolve','remember'],discovery:['resolve','remember'],intent_rejected:['resolve'],planet_stirred:['planet']};
 const who=id=>id&&P[id]&&people.includes(P[id])?P[id]:null;
 function play(e){const D=DATA,ev=e.event||{},c=who(e.actor);logRaw(e);
-if(STAGES[e.type])flow(STAGES[e.type],200);else stage('perceive');if(c)agentOn(c);
+gplay(e);if(c)agentOn(c);
 switch(e.type){
 case 'thought':case 'reflected':{if(!c)break;if(c.inside&&!isNight())exitB(c);if(showThoughts&&!c.inside)bubble(c,e.text,'think',2.4+e.text.length/32);msg(c,e.text,{thought:true});
 if(e.type==='thought'){if(e.recalled&&e.recalled.length)recall(c,e.recalled.map(x=>[x[1],x[2]]));D.tokens+=e.tokens||0;if(e.model&&e.model!=='instinct')D.calls++;D.lastKey=e.model||'';if(e.fallback)logLines.push('   fallback to instinct: '+e.fallback.slice(0,120));}break;}
@@ -1700,6 +1853,8 @@ case 'trust_changed':sys('Trust',e.text,(ev.delta||0)>0?'#7ddc84':'#ff6b5b');bre
 case 'intent_rejected':sys('Engine',e.text,'#ff6b5b');break;
 case 'resource_alarm':toast('Warning',' '+e.text);sys('Alarm',e.text,'#ff6b5b');break;
 case 'sol_started':toast('New sol',' '+e.text);break;
+case 'woke':case 'time_passed':break;
+case 'vote_cast':sys('Vote',e.text,ev.yes?'#7ddc84':'#ff6b5b');break;
 default:if(e.text)sys('',e.text);}
 drawStats();}
 function renderRuntime(r){if(!r)return;let n=document.getElementById('rt');if(!n){n=el('p','note');n.id='rt';$('#stats').after(n);}

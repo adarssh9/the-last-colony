@@ -35,7 +35,7 @@ STILL = "the planet never acts on its own; only visitors make things happen"
 
 def _print(season, stored) -> None:
     entry = line(season.timeline.head, stored)
-    if entry:
+    if entry and entry["kind"] != "tick":
         print(plain(entry, season.timeline.head), flush=True)
 
 

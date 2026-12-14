@@ -18,7 +18,8 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
     """A feed entry for one event, or None for silent bookkeeping (time passing).
 
     `kind` tells the frontend how to style it: say, private, thought, system,
-    proposal, verdict, discovery, birth, death, law, earth, whisper, planet.
+    proposal, verdict, discovery, birth, death, law, earth, whisper, planet. The glass box
+    also gets graph (who woke and why), vote and tick (an hour of physics).
     """
     e = stored.event
     base = {"seq": stored.seq, "sol": stored.sol, "hour": round(stored.hour, 2), "type": e.type}
@@ -27,11 +28,25 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
         return {**base, "kind": kind, "text": text, **extra}
 
     match e.type:
-        case "time_passed" | "vote_cast":
-            return None
+        case "time_passed":
+            return out("tick", f"{e.hours:g} hour of physics.", hours=e.hours)
+        case "vote_cast":
+            how = "yes" if e.yes else "no"
+            reason = f": {e.reason}" if e.reason else "."
+            text = f"{_n(world, e.voter)} voted {how} on {e.proposal}{reason}"
+            return out("vote", text, actor=e.voter, proposal=e.proposal, yes=e.yes)
+        case "woke":
+            if not e.awake:
+                return out("graph", "Nobody needed to think; the colony carries on.", awake=[])
+            parts = [f"{_n(world, c)} ({', '.join(e.why.get(c, []))})" for c in e.awake]
+            text = "Awake: " + "; ".join(parts) + "."
+            if e.skipped:
+                text += f" Waiting for a turn: {', '.join(_n(world, c) for c in e.skipped)}."
+            return out("graph", text, awake=e.awake, why=e.why, skipped=e.skipped)
         case "repair_assigned":
             b = world.buildings[e.building].name
-            return out("system", f"{_n(world, e.worker)} took the repair job on {b}.")
+            text = f"{_n(world, e.worker)} took the repair job on {b}."
+            return out("system", text, actor=e.worker, building=e.building)
         case "spoke" if e.channel == "private":
             return out("private", e.text, actor=e.speaker, to=e.to)
         case "spoke":
@@ -118,9 +133,8 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
             text = f"{who} {sign}{e.delta * 100:.0f} ({e.reason})"
             return out("trust", text, actor=e.source, to=e.target)
         case "intent_rejected":
-            return out(
-                "system", f"Engine refused {_n(world, e.colonist)}: {e.reason}.", rejected=True
-            )
+            text = f"Engine refused {_n(world, e.colonist)}: {e.reason}."
+            return out("system", text, rejected=True, actor=e.colonist)
         case "sol_started":
             return out("system", f"Sol {e.number} begins.")
     return out("system", e.type.replace("_", " "))
