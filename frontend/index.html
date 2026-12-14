@@ -318,7 +318,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 const any=a=>a[Math.floor(Math.random()*a.length)];
 const angDiff=(a,b)=>{let d=b-a;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return d;};
 // Data mode: when served by the colony API, the page plays the real chronicle instead of scripts.
-const DATA={on:false,base:'',timeline:'main',live:false,ready:false,queue:[],seq:0,lastQueued:0,t:0,edge:0,headT:0,head:0,maxSol:0,gap:0,lastSync:0,syncing:false,needSync:false,es:null,cards:{},props:{},open:new Set(),gathered:false,tokens:0,calls:0,lastKey:'',runtime:null,startSol:214,ended:false,changed:false,world:null,R:null,prevSol:0};
+const DATA={on:false,static:false,rep:null,feedGen:0,fedAll:false,base:'',timeline:'main',live:false,ready:false,queue:[],seq:0,lastQueued:0,t:0,edge:0,headT:0,head:0,maxSol:0,gap:0,lastSync:0,syncing:false,needSync:false,es:null,cards:{},props:{},open:new Set(),gathered:false,tokens:0,calls:0,lastKey:'',runtime:null,startSol:214,ended:false,changed:false,world:null,R:null,prevSol:0};
 
 /* ---------- noise ---------- */
 function hash(x,z){const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);}
@@ -865,7 +865,7 @@ const RES=[['o2','Oxygen','#5fe0c0'],['food','Food','#9be07a'],['water','Water',
 const resEl={};
 for(const[k,l,c]of RES){const m=el('div','meter pan');m.style.setProperty('--c',c);m.innerHTML=`<div class="row"><em class="ico">${svg(k,15)}</em><span>${l}</span><b class="v">0%</b><b class="tr"></b></div><div class="bar"><i></i></div>`;m.title=l;$('#res').append(m);resEl[k]={m,v:m.querySelector('.v'),tr:m.querySelector('.tr'),bar:m.querySelector('.bar i')};}
 function drawHUD(){for(const[k]of RES){const v=R[k],e=resEl[k];e.v.textContent=Math.round(v)+'%';e.bar.style.width=v+'%';const d=v-Rp[k];e.tr.textContent=d>.04?'↑':d<-.04?'↓':'·';e.m.classList.toggle('low',v<30);Rp[k]=v;}
-const gens=people.some(c=>c.role==='child')?2:1;const mode=DATA.on?` · ${DATA.live?'live':'recording'}${DATA.timeline!=='main'?' · '+DATA.timeline:''}`:'';$('#clock').textContent=`${stamp()} · ${people.length} colonists${gens===2?' · 2 generations':''}${mode}`;}
+const gens=people.some(c=>c.role==='child')?2:1;const mode=DATA.on?` · ${DATA.live?'live':DATA.static?'replay':'recording'}${DATA.timeline!=='main'?' · '+DATA.timeline:''}`:'';$('#clock').textContent=`${stamp()} · ${people.length} colonists${gens===2?' · 2 generations':''}${mode}`;}
 // speed
 const speedBtns=[];
 for(const[v,lab]of[[0,'pause'],[1,'1×'],[2,'2×'],[4,'4×']]){const b=el('button','ib');b.setAttribute('aria-pressed',v===1);b.setAttribute('aria-label',v?`Speed ${v}×`:'Pause');if(v)b.textContent=lab;else b.innerHTML=svg('pause',18);b.onclick=()=>{if(v===0){paused=true;}else{paused=false;speed=v;}speedBtns.forEach(x=>x.b.setAttribute('aria-pressed',x.v===(paused?0:speed)));};$('#speed').append(b);speedBtns.push({b,v});}
@@ -913,7 +913,7 @@ function agentOn(c){if(!c.aEl)return;c.aEl.classList.add('on');setTimeout(()=>c.
 const stats=[['tok','Tokens today'],['calls','LLM calls'],['cost','Spend (sample)'],['lat','Latency'],['tick','Tick'],['ck','Checkpoint']];const statEl={};
 for(const[k,l]of stats){const d=el('div','stat');const b=el('b');d.append(b,el('span',null,l));$('#stats').append(d);statEl[k]=b;}
 let lat=940;
-function drawStats(){if(DATA.on){statEl.tok.textContent=(DATA.tokens/1000).toFixed(1)+'k';statEl.calls.textContent=DATA.calls.toLocaleString();statEl.cost.textContent=(DATA.lastKey||'—').split(' ')[0];statEl.lat.textContent=DATA.live?'live':'recording';statEl.tick.textContent='#'+DATA.seq.toLocaleString();statEl.ck.textContent='#'+DATA.head.toLocaleString();return;}statEl.tok.textContent=(tokensN/1000).toFixed(1)+'k';statEl.calls.textContent=callsN.toLocaleString();statEl.cost.textContent='$'+(tokensN*0.0000021).toFixed(2);statEl.lat.textContent=lat+' ms';statEl.tick.textContent=tick.toLocaleString();statEl.ck.textContent='#'+ckpt;}
+function drawStats(){if(DATA.on){statEl.tok.textContent=(DATA.tokens/1000).toFixed(1)+'k';statEl.calls.textContent=DATA.calls.toLocaleString();statEl.cost.textContent=(DATA.lastKey||'—').split(' ')[0];statEl.lat.textContent=DATA.live?'live':DATA.static?'replay':'recording';statEl.tick.textContent='#'+DATA.seq.toLocaleString();statEl.ck.textContent='#'+DATA.head.toLocaleString();return;}statEl.tok.textContent=(tokensN/1000).toFixed(1)+'k';statEl.calls.textContent=callsN.toLocaleString();statEl.cost.textContent='$'+(tokensN*0.0000021).toFixed(2);statEl.lat.textContent=lat+' ms';statEl.tick.textContent=tick.toLocaleString();statEl.ck.textContent='#'+ckpt;}
 function spend(n){tokensN+=n;callsN++;ckpt++;lat=Math.round(rnd(620,1900));}
 function recall(c,list){const m=$('#mem');m.innerHTML='';$('#memh').textContent=`Memory recall: ${c.first}, top ${Math.min(list.length,c.k)} of k=${c.k}`;for(const[t,s]of list.slice(0,Math.max(1,Math.min(3,c.k)))){const r=el('div','row');const l=el('div',null,t);const b=el('div','bar');const i=el('i');i.style.width=Math.round(s*100)+'%';b.append(i);r.append(l,b);m.append(r);}}
 const logEl=$('#log');const logLines=[];
@@ -953,7 +953,7 @@ const lin=[];if(c.parents.length)lin.push('Child of '+c.parents.map(id=>P[id]?P[
 prof.append(el('h3','gh','Interview '+c.first));const chat=el('div','chat');prof.append(chat);
 const qs=el('div','qs');for(const[q,a]of(QA[c.id]||[['What is it like here?',null],['What do you want?',null]])){const b=el('button',null,q);b.onclick=()=>ask(c,q,a,chat);qs.append(b);}prof.append(qs);
 const f=el('form','ask');const inp=el('input');inp.id='askin';inp.maxLength=120;inp.placeholder='Ask '+c.first+' anything';inp.setAttribute('aria-label','Your question for '+c.first);const go=el('button','pill on','Ask');go.type='submit';f.append(inp,go);f.onsubmit=e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value='';ask(c,q,null,chat);};prof.append(f);
-prof.append(el('p','note','Prototype: answers are scripted. In the real build the agent retrieves its own memories and answers in character.'));
+prof.append(el('p','note',DATA.static?`A recording: ${c.first} answers from memories kept in the chronicle, without a model.`:DATA.on?`${c.first} recalls its own memories and answers in character (a model when the colony has keys, memory alone when not).`:'Prototype: answers are scripted. In the real build the agent retrieves its own memories and answers in character.'));
 focus(c.pos,2.6);}
 function ask(c,q,a,chat){if(DATA.on){dataAsk(c,q,chat);return;}chat.append(el('div','q',q));const m=MEM[c.id]||[];const top=m.slice().sort((x,y)=>y[2]-x[2])[0];const ans=a||(top?`I keep coming back to Sol ${top[0]}: ${top[1].charAt(0).toLowerCase()+top[1].slice(1)}. Whatever you are asking, that is where my answer starts.`:`I only arrived on Sol ${c.born||sol}. Ask me again in a few sols; I am still making memories.`);const d=el('div','a');chat.append(d);type(d,ans,60);flow(['recall','think','act']);agentOn(c);spend(900);recall(c,m.map(x=>[x[1],x[2]*rnd(.85,1)]));bubble(c,ans.length>90?ans.slice(0,88)+'…':ans,'say',5);prof.scrollTop=prof.scrollHeight;}
 
@@ -1534,27 +1534,62 @@ function pick(e){const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.lef
 for(const h of hits){let o=h.object;while(o&&!o.userData.ref)o=o.parent;if(!o||!o.visible)continue;const ref=o.userData.ref;if(ref.kind==='col'){if(narrow())setSide(false);openProfile(ref.c);return;}if(ref.kind==='bld'){const b=ref.b;toast(b.name,` health ${Math.round(b.health)}%${b.repairing?', '+b.repairing.first+' is '+(b.constructing?'building':'repairing')+' it':''}.`);focus(b.pos,2);return;}if(ref.kind==='thing'){toast(ref.name,' '+ref.text);return;}}}
 
 /* ---------- data mode: play the real chronicle from the colony API ---------- */
-const api=(p,o)=>fetch(DATA.base+p,Object.assign({cache:'no-store'},o||{})).then(r=>r.ok?r.json():r.json().catch(()=>({})).then(j=>{throw new Error(j.detail||('HTTP '+r.status));}));
+const api=(p,o)=>DATA.static?staticApi(p,o):fetch(DATA.base+p,Object.assign({cache:'no-store'},o||{})).then(r=>r.ok?r.json():r.json().catch(()=>({})).then(j=>{throw new Error(j.detail||('HTTP '+r.status));}));
 const qstr=o=>Object.entries(o).filter(([,v])=>v!=null).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
 const post=(p,body)=>api(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-async function detectAPI(){const p=new URLSearchParams(location.search);if(p.get('demo')==='1')return null;const base=(p.get('api')||'').replace(/\/$/,'');if(!base&&!/^https?:$/.test(location.protocol))return null;
-try{const r=await fetch(base+'/api/health',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();return j&&j.ok?{base,timeline:p.get('timeline')||'main'}:null;}catch(e){return null;}}
-async function startData(cfg){const D=DATA;D.on=true;D.base=cfg.base;D.timeline=cfg.timeline;
+async function detectAPI(){const p=new URLSearchParams(location.search);if(p.get('demo')==='1')return null;
+const tag=document.getElementById('replay-bundle');if(tag&&p.get('api')==null){try{const b=JSON.parse(tag.textContent);return{replay:{manifest:b.manifest,files:b.files,base:'',cache:{}},timeline:b.manifest.timeline};}catch(e){console.error(e);}}
+const base=(p.get('api')||'').replace(/\/$/,'');if(!base&&!/^https?:$/.test(location.protocol))return null;
+const pages=!base&&/\.github\.io$/i.test(location.hostname);/* GitHub Pages never has the API */
+if(!pages)try{const r=await fetch(base+'/api/health',{cache:'no-store'});if(r.ok){const j=await r.json().catch(()=>null);if(j&&j.ok)return{base,timeline:p.get('timeline')};}}catch(e){}
+if(base)return null;let rb=(p.get('replay')||'replay/').replace(/\/?$/,'/');if(/^[a-z][a-z0-9+.-]*:|^\/\//i.test(rb))rb='replay/';
+try{const r=await fetch(rb+'manifest.json',{cache:'no-cache'});if(r.ok){const m=await r.json();if(m&&m.format)return{replay:{manifest:m,files:null,base:rb,cache:{}},timeline:m.timeline};}}catch(e){}
+return null;}
+/* a recorded season served as static files (or embedded in this page): no server, read-only */
+function rget(f){const R=DATA.rep;if(R.files)return Promise.resolve(R.files[f]);
+return R.cache[f]||(R.cache[f]=fetch(R.base+f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}));}
+async function staticState(seq,sl){const m=DATA.rep.manifest,S=m.sols,out=w=>Object.assign({},w,{timeline:m.timeline,head:m.head.seq,replay:w.seq!==m.head.seq});
+if(sl!=null){const nx=S.find(x=>x.sol>sl);if(!nx)return out(m.head_state);seq=nx.states[0];}
+if(seq==null||seq>=m.head.seq||!S.length)return out(m.head_state);
+let c=S[0];for(const x of S){if(x.states[0]<=seq)c=x;else break;}
+const ch=await rget(c.file);let best=ch.states[0];for(const w of ch.states)if(w.seq<=seq)best=w;return out(best);}
+function staticApi(p,o){const m=DATA.rep.manifest;
+if(o&&o.method==='POST')return Promise.reject(new Error('this is a recorded season, so it cannot be changed here'));
+const[path,qs]=p.split('?'),q=Object.fromEntries(new URLSearchParams(qs||''));
+if(path==='/api/runtime')return Promise.resolve(m.runtime);
+if(path==='/api/milestones')return Promise.resolve(m.milestones);
+if(path==='/api/state')return staticState(q.seq!=null?+q.seq:null,q.sol!=null?+q.sol:null);
+const mm=path.match(/^\/api\/colonists\/([^/]+)\/memories$/);if(mm)return Promise.resolve((m.memories||{})[mm[1]]||{colonist:mm[1],memory_k:8,memories:[]});
+return Promise.reject(new Error('not part of this replay'));}
+async function staticFeed(since){const D=DATA,gen=++D.feedGen,m=D.rep.manifest;
+try{for(const x of m.sols){if(x.last<=since)continue;const ch=await rget(x.file);if(gen!==D.feedGen)return;
+for(const e of ch.events){if(e.seq<=since||e.seq<=D.lastQueued)continue;D.lastQueued=e.seq;D.queue.push(e);D.edge=Math.max(D.edge,e.sol*24+e.hour);}
+while(D.queue.length>300){await new Promise(r=>setTimeout(r,400));if(gen!==D.feedGen)return;}}}
+catch(err){toast('Replay',' Could not load part of the recording: '+err.message);}
+if(gen!==D.feedGen)return;D.head=m.head.seq;D.headT=m.head.sol*24+m.head.hour;D.edge=Math.max(D.edge,D.headT);D.fedAll=true;}
+function setupReplay(){const d=$('#dock');if(d)d.style.display='none';const m=DATA.rep.manifest;
+for(const x of m.seasons||[]){const at=+((String(x.start_stamp).match(/Sol (\d+)/)||[])[1]);if(at)addMark(at,'Season '+x.id+' recorded '+String(x.started||'').slice(0,10),'#9fb4ff');}}
+function replayLine(r){const top=Object.entries(r.served||{}).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,v])=>k.split(' ')[0]+' '+v).join(' · ');
+return`Replay · ${r.seasons} season${r.seasons===1?'':'s'} recorded${r.recorded?' · last on '+String(r.recorded).slice(0,10):''}${top?' · calls served: '+top:' · on instinct'} · a static page, no server.`;}
+async function startData(cfg){const D=DATA;D.on=true;D.base=cfg.base||'';if(cfg.replay){D.static=true;D.rep=cfg.replay;}
 B.o2.hold=false;logLines.length=0;logEl.textContent='';
 const notes=document.querySelectorAll('#glass .note');if(notes.length)notes[notes.length-1].textContent='Real data: every line here is an event from the chronicle, produced by the LangGraph agents and the engine.';
 for(const[k,l]of[['tok','Tokens seen'],['calls','Model calls'],['cost','Last key'],['lat','Mode'],['tick','Event'],['ck','Head']])statEl[k].nextSibling.textContent=l;
-sys('Chronicle','Connected to the colony. From here on, every line is a real recorded event.','#5fe0c0');
+sys('Chronicle',D.static?'Playing a recorded season. Every line here is a real event from the chronicle.':'Connected to the colony. From here on, every line is a real recorded event.','#5fe0c0');
 try{D.runtime=await api('/api/runtime');}catch(e){D.runtime={mode:'recording'};}
-D.live=D.runtime.mode==='live';
+D.live=D.runtime.mode==='live';D.timeline=cfg.timeline||D.runtime.timeline||'main';
 const head=await api('/api/state?'+qstr({timeline:D.timeline}));D.head=head.seq;D.headT=head.sol*24+head.hour;D.maxSol=head.sol;
 const startSeq=D.live?Math.max(0,head.seq-30):0;
 const first=startSeq===head.seq?head:await api('/api/state?'+qstr({timeline:D.timeline,seq:startSeq}));
-D.startSol=first.sol;drawTray();await loadMilestones();restartAt(first);
-renderRuntime(D.runtime);setInterval(pollRuntime,8000);
-if(!D.live)toast('Recording',' Playing the chronicle from the start. Use 4x to speed up, or scrub the timeline.');}
+const origin=startSeq===0?first:await api('/api/state?'+qstr({timeline:D.timeline,seq:0}));
+D.startSol=origin.sol;if(D.static)setupReplay();drawTray();await loadMilestones();restartAt(first);
+renderRuntime(D.runtime);if(!D.static)setInterval(pollRuntime,8000);
+if(D.static)toast('Recorded season',` A replay up to ${D.rep.manifest.head.stamp}, recorded by the agents. Use 4x to speed up, or scrub the timeline.`);
+else if(!D.live)toast('Recording',' Playing the chronicle from the start. Use 4x to speed up, or scrub the timeline.');}
 function restartAt(w){const D=DATA;if(D.es){D.es.close();D.es=null;}
 D.queue=[];D.seq=w.seq;D.lastQueued=w.seq;D.t=w.sol*24+w.hour;D.edge=D.t;D.ended=false;D.open.clear();releaseCouncil();
 applyState(w,true);sol=w.sol;hour=w.hour;D.prevSol=sol;drawMarks();D.ready=true;
+D.fedAll=false;if(D.static){staticFeed(w.seq);return;}
 const es=new EventSource(D.base+'/api/stream?'+qstr({timeline:D.timeline,since:w.seq}));
 es.onmessage=m=>{let e;try{e=JSON.parse(m.data);}catch(err){return;}if(e.seq<=D.lastQueued)return;D.lastQueued=e.seq;D.queue.push(e);D.edge=Math.max(D.edge,e.sol*24+e.hour);};
 es.addEventListener('head',m=>{D.head=Math.max(D.head,+m.data||0);});D.es=es;}
@@ -1569,7 +1604,7 @@ if(D.gap<-1)D.gap=-1;
 sol=Math.floor(D.t/24);hour=D.t-sol*24;if(sol!==D.prevSol){D.prevSol=sol;drawMarks();}
 if(D.R)for(const k in D.R)R[k]+=(D.R[k]-R[k])*Math.min(1,dtR*1.5);
 if(!D.syncing&&(D.needSync||performance.now()-D.lastSync>4000))syncState();
-if(!D.live&&!D.ended&&!D.queue.length&&D.head&&D.seq>=D.head-1&&D.t>=D.edge){D.ended=true;toast('End of the recording',' Scrub back to replay, or nudge the world to write what happens next.');}}
+if(!D.live&&!D.ended&&!D.queue.length&&D.head&&(D.seq>=D.head-1||D.fedAll)&&D.t>=D.edge){D.ended=true;toast('End of the recording',D.static?' Scrub back to watch again. New seasons are recorded by GitHub Actions.':' Scrub back to replay, or nudge the world to write what happens next.');}}
 function syncState(){const D=DATA;D.syncing=true;D.needSync=false;D.lastSync=performance.now();
 api('/api/state?'+qstr({timeline:D.timeline,seq:D.seq})).then(w=>applyState(w,false)).catch(()=>{}).finally(()=>{D.syncing=false;});}
 const SKINS=[['#8d5a3b','#1d1310'],['#e0b090','#6b4a2b'],['#c68a5f','#121212'],['#f0c8a8','#c4622d'],['#a0694a','#2c1a12'],['#b47a50','#4a2416']];
@@ -1667,25 +1702,25 @@ default:if(e.text)sys('',e.text);}
 drawStats();}
 function renderRuntime(r){if(!r)return;let n=document.getElementById('rt');if(!n){n=el('p','note');n.id='rt';$('#stats').after(n);}
 const rows=(r.keys&&(r.keys['fast/AgentTurn']||Object.values(r.keys)[0]))||[];const ks=rows.map(k=>`${k.key.split(' ')[0]} ${k.calls}${k.failures?' ('+k.failures+' failed)':''}`).join(' · ');
-n.textContent=r.mode==='live'?`Live colony · ${r.mind} · ${r.turns} turns${ks?' · '+ks:''}${r.last_error?' · last error: '+r.last_error.slice(0,90):''}`:'Recording · playing back the chronicle. Nudges are written into it.';}
+n.textContent=r.mode==='replay'?replayLine(r):r.mode==='live'?`Live colony · ${r.mind} · ${r.turns} turns${ks?' · '+ks:''}${r.last_error?' · last error: '+r.last_error.slice(0,90):''}`:'Recording · playing back the chronicle. Nudges are written into it.';}
 function pollRuntime(){api('/api/runtime').then(r=>{DATA.runtime=r;DATA.live=r.mode==='live';renderRuntime(r);return api('/api/state?'+qstr({timeline:DATA.timeline}));})
 .then(h=>{DATA.head=Math.max(DATA.head,h.seq);DATA.headT=h.sol*24+h.hour;if(h.sol>DATA.maxSol){DATA.maxSol=h.sol;drawMarks();}}).catch(()=>{});}
-function seekSol(v){api('/api/state?'+qstr({timeline:DATA.timeline,sol:v})).then(restartAt).catch(err=>toast('Replay',' '+err.message));}
-function seekHead(){api('/api/state?'+qstr({timeline:DATA.timeline})).then(h=>api('/api/state?'+qstr({timeline:DATA.timeline,seq:Math.max(0,h.seq-(DATA.live?12:2))}))).then(restartAt).catch(()=>{});}
+function seekSol(v){const q=v<=DATA.startSol?{seq:0}:{sol:v-1};api('/api/state?'+qstr(Object.assign({timeline:DATA.timeline},q))).then(restartAt).catch(err=>toast('Replay',' '+err.message));}
+function seekHead(){if(DATA.static){staticState(null).then(restartAt).catch(()=>{});return;}api('/api/state?'+qstr({timeline:DATA.timeline})).then(h=>api('/api/state?'+qstr({timeline:DATA.timeline,seq:Math.max(0,h.seq-(DATA.live?12:2))}))).then(restartAt).catch(()=>{});}
 const DATA_ACTS={meteor:{kind:'meteor_shower'},quake:{kind:'quake'},storm:{kind:'dust_storm'},rain:{kind:'rain'},aurora:{kind:'aurora'},pod:{kind:'supply_pod'},
 letter:()=>({kind:'letter',to:selected&&people.includes(selected)?selected.id:undefined}),blueprint:{kind:'blueprint'},order:{kind:'earth_order'},
 rumor:{kind:'whisper',to:'mira',text:'Kai has been skimming power for a secret project.'},idea:()=>({kind:'whisper',to:who('nova')?'nova':'mira',text:'What if the colony threw a festival?'}),
 north:{kind:'whisper',to:'ilya',text:'The signal is close. Someone should go north.'},festival:{kind:'festival'},pet:{kind:'stray'},artifact:{kind:'artifact'}};
 function dataPost(body){return post('/api/interventions',Object.assign({timeline:DATA.timeline},body)).then(r=>{toast('Sent',r.queued?' Queued for the next turn of the live colony.':' Written into the chronicle.');if(DATA.head-DATA.seq>20||!DATA.live)later(.5,seekHead);}).catch(err=>toast('Refused',' '+err.message));}
-function dataAct(ic){const spec=DATA_ACTS[ic];if(!spec){toast('Not yet',' This one only exists in the scripted demo.');return;}dataPost(typeof spec==='function'?spec():spec);}
+function dataAct(ic){if(DATA.static){toast('Replay',' This is a recording. Nudges need the colony running.');return;}const spec=DATA_ACTS[ic];if(!spec){toast('Not yet',' This one only exists in the scripted demo.');return;}dataPost(typeof spec==='function'?spec():spec);}
 let forkN=0;
-function dataFork(){const name='fork-'+Date.now().toString(36).slice(-5)+(++forkN);const at=DATA.seq;
+function dataFork(){if(DATA.static){toast('Replay',' Forks need the colony running: clone the repo and run uv run colony serve.');return;}const name='fork-'+Date.now().toString(36).slice(-5)+(++forkN);const at=DATA.seq;
 post('/api/fork',{timeline:DATA.timeline,seq:at,name,run:DATA.live}).then(r=>{addMark(sol,'Fork '+name,'#ffd166');DATA.timeline=name;toast('Fork',` ${name} branches at event ${at}.${r.running?' The live colony now continues on it.':' Nudge it to see a different history.'}`);
 return api('/api/state?'+qstr({timeline:name}));}).then(restartAt).catch(err=>toast('Fork',' '+err.message));}
 function dataProfile(c){const D=DATA;api('/api/colonists/'+c.id+'/memories?'+qstr({timeline:D.timeline,k:10})).then(r=>{MEM[c.id]=r.memories.map((m,i)=>[m.sol,m.text,.5+i*.01]);c.k=r.memory_k;}).catch(()=>{})
 .finally(()=>{const sc=D.world&&D.world.colonists[c.id];if(sc){REL[c.id]=sc.trust||{};c.traits=traitsArr(sc.traits);c.bio=sc.bio||c.bio;}
 QA[c.id]=[['What do you remember most?',null],['Who do you trust here?',null],['What worries you right now?',null]];c._fresh=true;openProfile(c);});}
-function dataAsk(c,q,chat){chat.append(el('div','q',q));const d=el('div','a','…');chat.append(d);prof.scrollTop=prof.scrollHeight;flow(['recall','think','act']);agentOn(c);
+function dataAsk(c,q,chat){if(DATA.static){const r=((DATA.rep.manifest.interviews||{})[c.id]||{})[q];chat.append(el('div','q',q));const d=el('div','a','');chat.append(d);if(r){type(d,r.answer,60);recall(c,(r.recalled||[]).map(m=>[m.text,m.score]));}else d.textContent='In a recording, colonists can only answer the questions above. Run the colony to ask anything.';prof.scrollTop=prof.scrollHeight;return;}chat.append(el('div','q',q));const d=el('div','a','…');chat.append(d);prof.scrollTop=prof.scrollHeight;flow(['recall','think','act']);agentOn(c);
 post('/api/colonists/'+c.id+'/ask',{question:q,timeline:DATA.timeline}).then(r=>{d.textContent='';type(d,r.answer,60);recall(c,(r.recalled||[]).map(m=>[m.text,m.score]));
 bubble(c,r.answer.length>90?r.answer.slice(0,88)+'…':r.answer,'say',5);prof.scrollTop=prof.scrollHeight;}).catch(err=>{d.textContent='(no answer: '+err.message+')';});}
 
