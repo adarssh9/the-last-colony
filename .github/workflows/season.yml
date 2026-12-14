@@ -105,8 +105,8 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - name: Install
@@ -147,7 +147,7 @@ jobs:
           fi
 
       - name: Upload the replay
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: replay-${{ github.run_number }}
           path: |
@@ -168,7 +168,7 @@ jobs:
 
       - name: Prepare the Pages site
         if: env.DRY_RUN != 'true' && vars.PUBLISH_PAGES == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -185,4 +185,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
