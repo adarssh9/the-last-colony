@@ -12,14 +12,17 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from .catalog import BUILDABLE, EXPEDITIONS
 from .events import (
     Discovery,
     Event,
     IntentRejected,
     ProposalMade,
+    Reconciled,
     RepairAssigned,
     Spoke,
     Thought,
+    Treated,
     TrustChanged,
     VoteCast,
 )
@@ -106,6 +109,27 @@ RESEARCH = {
         "The north signal answers",
         "The crystal pulses in step with the ridge signal. Something out there keeps time with us.",
     ),
+    "battery_design": (
+        "construction",
+        0.6,
+        "dust_storm",
+        "Storing the sun",
+        "A bank of salvaged cells could carry the day's power through the night. Blueprint ready.",
+    ),
+    "water_recycling": (
+        "biochemistry",
+        0.7,
+        "algae",
+        "Water that comes back",
+        "Algae beds can scrub grey water clean enough to drink. A recycler blueprint is ready.",
+    ),
+    "field_medicine": (
+        "biochemistry",
+        0.6,
+        "fever|injury",
+        "Field medicine",
+        "What the fever taught us, written down: an infirmary blueprint and a treatment plan.",
+    ),
 }
 
 
@@ -118,9 +142,15 @@ RESEARCH_HINTS = {
     "machine_listening": "how to hear a machine before it breaks",
     "cold_tomatoes": "hardier crops for the greenhouse",
     "north_signal": "what the crystal's pulse has to do with the north ridge signal",
+    "battery_design": "a way to store the day's sun for the night (unlocks a battery bank)",
+    "water_recycling": "how to reclaim grey water (unlocks a water recycler)",
+    "field_medicine": "how to treat what made us sick (unlocks an infirmary)",
 }
 # Words a model uses for a topic ("the crystal", "study the artifact"), checked in order.
 TOPIC_WORDS = {
+    "battery_design": ("battery", "batteries", "store power", "storing"),
+    "water_recycling": ("recycl", "grey water", "reclaim"),
+    "field_medicine": ("medicine", "infirmary", "medical", "fever", "treatment"),
     "north_signal": ("signal", "ridge"),
     "artifact_study": ("artifact", "crystal", "lattice"),
     "storm_reading": ("storm", "dust"),
@@ -142,8 +172,14 @@ def topic_named(raw: str) -> str:
 
 
 def _ready(world: WorldState, needs: str | None) -> bool:
-    """Whether a topic's subject exists: something found, or trouble lived through."""
-    return needs is None or needs in world.discoveries or needs in world.planet.seen
+    """Whether a topic's subject exists: something found, or trouble lived through.
+
+    `needs` may list alternatives: "fever|injury" opens with either.
+    """
+    if needs is None:
+        return True
+    known = set(world.discoveries) | set(world.planet.seen)
+    return any(n in known for n in needs.split("|"))
 
 
 def open_research(world: WorldState) -> list[str]:
@@ -171,7 +207,24 @@ class ResearchIntent(BaseModel):
         "machine_listening",
         "cold_tomatoes",
         "north_signal",
+        "battery_design",
+        "water_recycling",
+        "field_medicine",
     ]
+
+
+class TreatIntent(BaseModel):
+    """Care for a colonist who is ill or hurt."""
+
+    kind: Literal["treat"] = "treat"
+    patient: str
+
+
+class ReconcileIntent(BaseModel):
+    """Make peace with a colonist you have fallen out with. Both sides soften."""
+
+    kind: Literal["reconcile"] = "reconcile"
+    other: str
 
 
 class FeelIntent(BaseModel):
@@ -184,7 +237,14 @@ class FeelIntent(BaseModel):
 
 
 Intent = Annotated[
-    SayIntent | ProposeIntent | VoteIntent | RepairIntent | ResearchIntent | FeelIntent,
+    SayIntent
+    | ProposeIntent
+    | VoteIntent
+    | RepairIntent
+    | ResearchIntent
+    | FeelIntent
+    | TreatIntent
+    | ReconcileIntent,
     Field(discriminator="kind"),
 ]
 
@@ -199,6 +259,13 @@ ALIASES = {
     "fix": "repair",
     "study": "research",
     "trust": "feel",
+    "heal": "treat",
+    "nurse": "treat",
+    "care": "treat",
+    "apologize": "reconcile",
+    "apologise": "reconcile",
+    "mend": "reconcile",
+    "make_peace": "reconcile",
 }
 
 
@@ -270,16 +337,22 @@ def canonical(world: WorldState, intent: Intent) -> Intent:
             return intent.model_copy(update={"building": where(intent.building)})
         case FeelIntent():
             return intent.model_copy(update={"target": who(intent.target)})
+        case TreatIntent():
+            return intent.model_copy(update={"patient": who(intent.patient)})
+        case ReconcileIntent():
+            return intent.model_copy(update={"other": who(intent.other)})
         case ProposeIntent():
             e = intent.effect
             update: dict[str, Any] = {}
             if hasattr(e, "building"):
                 update["building"] = where(e.building)
-            for name in ("worker", "owner"):
+            for name in ("worker", "owner", "colonist"):
                 if hasattr(e, name):
                     update[name] = who(getattr(e, name))
             if hasattr(e, "parents"):
                 update["parents"] = tuple(who(p) for p in e.parents)
+            if hasattr(e, "members"):
+                update["members"] = [who(m) for m in e.members]
             return intent.model_copy(update={"effect": e.model_copy(update=update)})
     return intent
 
@@ -289,9 +362,17 @@ REPAIR_SKILLS = ("repair", "construction")
 
 def _can_repair(world: WorldState, who: str) -> bool:
     c = world.colonists.get(who)
-    if c is None or not c.alive or c.stage == "child":
+    if c is None or not c.present or c.stage == "child" or c.ill:
         return False
     return c.role == Role.ENGINEER or any(c.skills.get(s, 0) >= 0.4 for s in REPAIR_SKILLS)
+
+
+def can_treat(world: WorldState, who: str) -> bool:
+    c = world.colonists.get(who)
+    if c is None or not c.present or c.stage == "child" or c.ill == "fever":
+        return False
+    skilled = c.skills.get("medicine", 0) >= 0.5 or c.skills.get("biochemistry", 0) >= 0.6
+    return skilled or world.built("infirmary")
 
 
 def _same_decision(a: Effect, b: Effect) -> bool:
@@ -300,6 +381,12 @@ def _same_decision(a: Effect, b: Effect) -> bool:
         return False
     if a.kind in ("repair", "build"):
         return a.building == b.building
+    if a.kind in ("exile", "pardon"):
+        return a.colonist == b.colonist
+    if a.kind == "rule":
+        return a.rule == b.rule
+    if a.kind == "expedition":
+        return True  # one expedition plan at a time
     if a.kind == "child":
         return set(a.parents) == set(b.parents)
     if a.kind == "adopt":
@@ -326,14 +413,52 @@ def check_effect(world: WorldState, effect: Effect) -> str | None:
         case "build":
             if effect.building not in b or b[effect.building].built:
                 return f"{effect.building} cannot be built"
-            if f"blueprint:{effect.building}" not in world.discoveries:
-                return "nobody has the blueprint"
+            if b[effect.building].repairing_by:
+                return f"{b[effect.building].name} is already being built"
+            needs, materials, power = BUILDABLE.get(effect.building, ("?", 0.0, 0.0))
+            if needs not in world.discoveries:
+                if needs.startswith("blueprint:"):
+                    return "nobody has the blueprint"
+                return f"nobody knows how to build it yet (research {needs} first)"
+            if world.resources.materials < materials:
+                have = world.resources.materials
+                return f"it needs {materials:.0f} materials and the colony has {have:.0f}"
+            if world.resources.power < power + 5:
+                return f"it needs {power:.0f} power to start"
             if not _can_repair(world, effect.worker):
                 return f"{effect.worker} cannot build"
+        case "expedition":
+            if world.expeditions:
+                return "an expedition is already out; wait for it to come back"
+            members = list(dict.fromkeys(effect.members))
+            for m in members:
+                c = world.colonists.get(m)
+                if c is None or not c.present:
+                    return f"{m} is not here to go"
+                if c.stage == "child":
+                    return f"{m} is a child"
+                if c.ill:
+                    return f"{m} is {'ill' if c.ill == 'fever' else 'hurt'}"
+            if effect.destination == "north_ridge" and len(members) < 2:
+                return "Rule 1: nobody walks the ridge alone"
+            if len(world.voters()) - len(members) < 2:
+                return "too few would be left to run the colony"
+            if effect.destination not in EXPEDITIONS:
+                return f"nobody knows the way to {effect.destination}"
+        case "exile":
+            c = world.colonists.get(effect.colonist)
+            if c is None or not c.present:
+                return f"{effect.colonist} is not here"
+            if c.stage == "child":
+                return "the colony does not exile children"
+        case "pardon":
+            c = world.colonists.get(effect.colonist)
+            if c is None or c.away != "exiled":
+                return f"{effect.colonist} is not in exile"
         case "child":
             for pid in effect.parents:
                 p = world.colonists.get(pid)
-                if p is None or not p.alive or p.stage != "adult":
+                if p is None or not p.present or p.stage != "adult":
                     return f"{pid} cannot be a parent"
             if world.resources.food < 35 or world.resources.oxygen < 40:
                 return "the colony cannot support a child right now"
@@ -351,6 +476,8 @@ def resolve(world: WorldState, who: str, intent: Intent) -> list[Event]:
     me = world.colonists.get(who)
     if me is None or not me.alive:
         return [IntentRejected(colonist=who, reason="only living colonists can act")]
+    if me.away:
+        return [IntentRejected(colonist=who, reason="away from the colony")]
 
     def no(reason: str) -> list[Event]:
         return [IntentRejected(colonist=who, reason=reason)]
@@ -389,6 +516,26 @@ def resolve(world: WorldState, who: str, intent: Intent) -> list[Event]:
             if who in p.votes:
                 return no("already voted")
             return [VoteCast(proposal=p.id, voter=who, yes=intent.yes, reason=intent.reason)]
+        case TreatIntent(patient=pid):
+            patient = world.colonists.get(pid)
+            if patient is None or not patient.present:
+                return no(f"{pid} is not here to treat")
+            if not patient.ill:
+                return no(f"{patient.short} is not ill")
+            if pid == who and patient.ill == "fever":
+                return no("too feverish to treat yourself")
+            if not can_treat(world, who):
+                return no("needs medicine or biochemistry, or an infirmary")
+            return [Treated(patient=pid, by=who)]
+        case ReconcileIntent(other=oid) if oid == who or oid not in world.colonists:
+            return no(f"cannot make peace with {oid!r}")
+        case ReconcileIntent(other=oid):
+            other = world.colonists[oid]
+            if not other.present:
+                return no(f"{other.short} is not here")
+            if me.trust.get(oid, 0.5) >= 0.7 and other.trust.get(who, 0.5) >= 0.7:
+                return no(f"there is nothing to mend with {other.short}")
+            return [Reconciled(a=who, b=oid)]
         case RepairIntent(building=bid):
             if bid not in world.buildings:
                 return no(f"no building {bid!r}")
@@ -406,7 +553,8 @@ def resolve(world: WorldState, who: str, intent: Intent) -> list[Event]:
                 still = ", ".join(open_research(world)) or "nothing else"
                 return no(f"{topic} is already understood; still open to research: {still}")
             if not _ready(world, needs):
-                return no(f"there is nothing to study until {needs.replace('_', ' ')}")
+                until = needs.replace("_", " ").replace("|", " or ")
+                return no(f"there is nothing to study until {until}")
             if me.skills.get(skill, 0) < level:
                 able = researchers(world, topic)
                 who = f"; {', '.join(able)} could" if able else "; nobody here can yet"

@@ -24,9 +24,10 @@ from __future__ import annotations
 import random
 
 from . import interventions as iv
-from .events import Breakdown, Event, PlanetStirred
+from .events import Breakdown, EarthMessage, Event, FellIll, PlanetStirred
 from .models import WorldState
 from .rng import stream
+from .rulebook import earth_settler
 
 QUIET_HOURS = 6.0  # nothing stirs this soon after the last happening
 PATIENCE = 24.0  # calm hours, past the quiet, for the odds to reach their cap
@@ -41,9 +42,21 @@ TESTS = {
     "meteor_shower": 1.0,
     "quake": 0.8,
     "earth_order": 0.8,
+    "fever": 1.0,
 }
 GIFTS = {"rain": 1.0, "aurora": 0.8, "supply_pod": 0.6}
-STORIES = {"artifact": 1.2, "blueprint": 1.2, "stray": 0.8, "letter": 1.0}
+STORIES = {
+    "artifact": 1.2,
+    "blueprint": 1.2,
+    "stray": 0.8,
+    "letter": 1.0,
+    "settler": 1.5,
+    "earth_warning": 2.0,
+}
+SETTLER_STANDING = 70.0  # Mission control sends people to a colony it trusts
+WARNING_STANDING = 25.0
+SETTLER_GAP = 96.0  # hours between settlers from Earth
+MAX_COLONISTS = 8
 
 LABELS = {
     "breakdown": "something breaks",
@@ -58,6 +71,9 @@ LABELS = {
     "blueprint": "a blueprint from Earth",
     "stray": "a stray",
     "letter": "a letter from home",
+    "fever": "a fever",
+    "settler": "a new colonist from Earth",
+    "earth_warning": "a warning from Mission control",
 }
 
 # Wear and tear: how likely each building is to fail, and what failing looks like.
@@ -87,6 +103,9 @@ WEAR: dict[str, tuple[float, list[str]]] = {
     "lab": (0.6, ["The lab centrifuge shook itself off its mount."]),
     "field": (0.6, ["An irrigation line in the crop field froze and split."]),
     "pad": (0.3, ["A landing light on the pad shorted out."]),
+    "battery": (1.0, ["A cell in the battery bank swelled and tripped the breaker."]),
+    "recycler": (1.0, ["The water recycler's membrane clogged with grit."]),
+    "infirmary": (0.5, ["The infirmary's air filter failed its check."]),
 }
 
 
@@ -137,6 +156,17 @@ def _unlettered(world: WorldState) -> list[str]:
     ]
 
 
+def _could_fall_ill(world: WorldState) -> list[str]:
+    return [c.id for c in world.present() if not c.ill and c.stage != "child"]
+
+
+def _settler_due(world: WorldState) -> bool:
+    e = world.earth
+    if e.standing < SETTLER_STANDING or len(world.present()) >= MAX_COLONISTS:
+        return False
+    return e.last_settler is None or world.clock - e.last_settler >= SETTLER_GAP
+
+
 def options(world: WorldState) -> dict[str, tuple[str, float]]:
     """Everything the planet could do now: kind -> (mood, weight)."""
     c = comfort(world)
@@ -146,6 +176,8 @@ def options(world: WorldState) -> dict[str, tuple[str, float]]:
             out[kind] = ("test", base * 2 * c * (_wear_odds(world) if kind == "breakdown" else 1))
     for kind, base in GIFTS.items():
         out[kind] = ("gift", base * (0.3 + 2 * (1 - c)))
+    pod = out["supply_pod"]
+    out["supply_pod"] = (pod[0], pod[1] * world.earth.standing / 55)
     for kind, base in STORIES.items():
         out[kind] = ("story", base)
 
@@ -157,6 +189,10 @@ def options(world: WorldState) -> dict[str, tuple[str, float]]:
         "blueprint": "blueprint:workshop" not in world.discoveries and not b["workshop"].built,
         "stray": bool(iv.free_strays(world)),
         "letter": bool(_unlettered(world)),
+        "fever": bool(_could_fall_ill(world)),
+        "settler": _settler_due(world),
+        "earth_warning": world.earth.standing < WARNING_STANDING
+        and f"warning:{world.sol // 5}" not in told,
     }
     out = {k: v for k, v in out.items() if possible.get(k, True)}
     return {
@@ -184,6 +220,20 @@ def happen(kind: str, world: WorldState, rng: random.Random) -> Event:
             return breakdown(world, rng)
         case "letter":
             return iv.letter(world, to=rng.choice(_unlettered(world)))
+        case "fever":
+            return FellIll(colonist=rng.choice(_could_fall_ill(world)), kind="fever")
+        case "settler":
+            joined = earth_settler(world, rng)
+            if joined:
+                return joined
+            return iv.supply_pod(world)
+        case "earth_warning":
+            return EarthMessage(
+                kind="news",
+                sender="Mission control",
+                text="The board is reviewing whether to keep funding the colony. "
+                "Answer our requests and send us results.",
+            )
         case _:
             return iv.CATALOG[kind][1](world)
 

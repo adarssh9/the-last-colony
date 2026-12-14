@@ -74,6 +74,13 @@ def test_the_graph_uses_the_model_and_falls_back_on_failure():
     spoken = [s.event.text for s in events if s.event.type == "spoke"]
     assert "We fix the seal first." in spoken
     assert calls["n"] >= 2  # the failed call fell back to instinct instead of stopping the turn
+    thoughts = [s.event for s in events if s.event.type == "thought"]
+    assert all(t.ms is not None and t.ms >= 0 for t in thoughts)  # model calls are timed
+    assert any(
+        t.intents
+        == [{"kind": "say", "channel": "council", "to": None, "text": "We fix the seal first."}]
+        for t in thoughts
+    )
 
 
 def test_history_and_memory_survive_a_restart(tmp_path):
@@ -119,7 +126,7 @@ def test_the_cap_leaves_a_waiting_list():
 def test_thoughts_carry_the_structured_output_and_timing():
     events = list(open_season().run(sols=0.25))
     thoughts = [s.event for s in events if s.event.type == "thought"]
-    assert thoughts and all(t.ms is not None and t.ms >= 0 for t in thoughts)
+    assert thoughts and all(t.ms is None for t in thoughts)  # instinct: nothing to time
     with_intents = [t for t in thoughts if t.intents]
     assert with_intents and all("kind" in i for t in with_intents for i in t.intents)
     votes = [s for s in events if s.event.type == "vote_cast"]

@@ -85,7 +85,8 @@ def aurora(world: WorldState) -> WeatherChange:
 
 
 def supply_pod(world: WorldState) -> ResourceShift:
-    return ResourceShift(reason="supply pod", changes={"food": 12.0, "oxygen": 5.0, "morale": 7.0})
+    changes = {"food": 12.0, "oxygen": 5.0, "morale": 7.0, "materials": 10.0}
+    return ResourceShift(reason="supply pod", changes=changes)
 
 
 def festival(world: WorldState) -> ResourceShift:

@@ -10,10 +10,18 @@ import math
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Unit = Annotated[float, Field(ge=0.0, le=1.0)]
 Percent = Annotated[float, Field(ge=0.0, le=100.0)]
+
+# Structures the colony can add later. They exist from the start as empty plots, so a
+# chronicle written before they were invented gains them when its state is loaded.
+LATER_BUILDINGS = {
+    "battery": "Battery bank",
+    "recycler": "Water recycler",
+    "infirmary": "Infirmary",
+}
 
 # One sol is compressed to a quarter year of aging so generations fit in a season.
 YEARS_PER_SOL = 0.25
@@ -75,6 +83,14 @@ class Colonist(BaseModel):
     born_sol: int | None = None
     died_sol: int | None = None
     cause_of_death: str | None = None
+    stress: Unit = 0.2
+    ill: Literal["fever", "injury"] | None = None
+    away: str | None = None  # an expedition id, or "exiled"
+
+    @property
+    def present(self) -> bool:
+        """Alive and in the colony: not out on an expedition, not exiled."""
+        return self.alive and self.away is None
 
     @property
     def stage(self) -> Literal["child", "adult", "elder"]:
@@ -120,6 +136,7 @@ class Resources(BaseModel):
     water: Percent = 66.0
     power: Percent = 44.0
     morale: Percent = 58.0
+    materials: Percent = 25.0  # salvage and printed parts, spent on new structures
 
 
 class Weather(BaseModel):
@@ -143,6 +160,35 @@ class Planet(BaseModel):
     recent: list[str] = Field(default_factory=list)  # the storyteller's last few choices
     told: list[str] = Field(default_factory=list)  # one-time stories already told
     seen: list[str] = Field(default_factory=list)  # trouble lived through, which opens research
+    last_quarrel: float | None = None  # colony clock of the last argument
+
+
+class Earth(BaseModel):
+    """How Mission control feels about the colony, from 0 to 100."""
+
+    standing: Percent = 55.0
+    order_since: float | None = None  # colony clock when an unanswered order arrived
+    last_settler: float | None = None
+
+
+class ExpeditionOutcome(BaseModel):
+    """What an expedition brings back, rolled the moment it leaves."""
+
+    materials: float = 0.0
+    water: float = 0.0
+    food: float = 0.0
+    injuries: dict[str, float] = Field(default_factory=dict)  # colonist -> health lost
+    find: str | None = None  # a discovery key
+    story: str = ""
+
+
+class Expedition(BaseModel):
+    id: str
+    destination: str
+    members: list[str]
+    left_at: float
+    back_at: float
+    outcome: ExpeditionOutcome
 
 
 # Effects are what an approved proposal does to the world. The council can only
@@ -193,6 +239,32 @@ class EarthReplyEffect(BaseModel):
     fraction: Unit
 
 
+class ExpeditionEffect(BaseModel):
+    """Send one to three colonists out of the colony for a while."""
+
+    kind: Literal["expedition"] = "expedition"
+    destination: Literal["ice_fields", "old_lander", "north_ridge"]
+    members: Annotated[list[str], Field(min_length=1, max_length=3)]
+
+
+class RuleEffect(BaseModel):
+    """Switch a standing rule on or off."""
+
+    kind: Literal["rule"] = "rule"
+    rule: Literal["food_ration", "double_shifts"]
+    on: bool = True
+
+
+class ExileEffect(BaseModel):
+    kind: Literal["exile"] = "exile"
+    colonist: str
+
+
+class PardonEffect(BaseModel):
+    kind: Literal["pardon"] = "pardon"
+    colonist: str
+
+
 class NoEffect(BaseModel):
     """A decision with no mechanical effect, such as 'stay near the domes'."""
 
@@ -208,6 +280,10 @@ Effect = Annotated[
     | ChildEffect
     | AdoptEffect
     | EarthReplyEffect
+    | ExpeditionEffect
+    | RuleEffect
+    | ExileEffect
+    | PardonEffect
     | NoEffect,
     Field(discriminator="kind"),
 ]
@@ -240,12 +316,30 @@ class WorldState(BaseModel):
     pets: dict[str, str] = Field(default_factory=dict)
     strays: list[str] = Field(default_factory=list)
     planet: Planet = Field(default_factory=Planet)
+    rules: list[str] = Field(default_factory=list)  # standing rules in force
+    expeditions: dict[str, Expedition] = Field(default_factory=dict)
+    earth: Earth = Field(default_factory=Earth)
+
+    @model_validator(mode="after")
+    def _later_buildings(self) -> WorldState:
+        for bid, name in LATER_BUILDINGS.items():
+            if bid not in self.buildings:
+                self.buildings[bid] = Building(id=bid, name=name, built=False, health=0.0)
+        return self
 
     def living(self) -> list[Colonist]:
         return [c for c in self.colonists.values() if c.alive]
 
+    def present(self) -> list[Colonist]:
+        """Colonists in the colony right now: alive, not away, not exiled."""
+        return [c for c in self.colonists.values() if c.present]
+
     def voters(self) -> list[Colonist]:
-        return [c for c in self.living() if c.stage != "child"]
+        return [c for c in self.present() if c.stage != "child"]
+
+    def built(self, bid: str) -> bool:
+        b = self.buildings.get(bid)
+        return bool(b and b.built)
 
     @property
     def daylight(self) -> float:

@@ -33,6 +33,14 @@ then open the glass box to see exactly how each decision was made.
   glass box shows why it happened and a replay never re-rolls it. Living through
   trouble opens research that changes the physics: after a dust storm the colony
   can learn to keep its panels working through the next one.
+- **A rulebook that grows.** Beyond survival the colony can build (a battery bank, a
+  water recycler, an infirmary: each needs research, materials and power), send
+  expeditions to the ice fields, the old lander or the north ridge (members leave the
+  colony, come back with salvage, finds or injuries, and nobody walks the ridge alone),
+  govern with rules that bite (food rationing, double shifts, exile and pardon), fall ill
+  and treat each other, quarrel when strained and make peace, and keep or lose Mission
+  control's trust, which decides the supply pods and whether Earth sends new colonists.
+  Every random outcome is rolled when its event is written, so replays never re-roll.
 - **Generations.** Children inherit crossed-over personality traits with mutation
   and a fraction of their parents' skills, then come of age.
 - **Cost control.** Waking is event-driven and capped, a per-sol token budget

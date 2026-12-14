@@ -29,11 +29,12 @@ from langgraph.types import Send
 from ..engine.chronicle import Stored, Timeline
 from ..engine.council import birth, tally
 from ..engine.events import Reflected, Woke
-from ..engine.intents import AgentTurn, resolve
+from ..engine.intents import AgentTurn, can_treat, resolve
 from ..engine.intents import think as thought_event
 from ..engine.models import Role, WorldState
 from ..engine.physics import simulate
 from ..engine.planet import stir
+from ..engine.rulebook import depart
 from .memory import MemoryBank
 from .minds import Mind, RuleMind
 
@@ -75,6 +76,8 @@ class Colony:
 
 
 ALL_WAKE = {
+    "expedition_returned",
+    "earth_standing",
     "meteor_shower",
     "quake",
     "weather",
@@ -96,7 +99,7 @@ def urgency(
     """How much each colonist needs to think this turn, and why."""
     score: dict[str, float] = defaultdict(float)
     why: dict[str, list[str]] = defaultdict(list)
-    living = sorted(c.id for c in world.living())
+    living = sorted(c.id for c in world.present())
 
     def add(cid: str, points: float, reason: str) -> None:
         score[cid] += points
@@ -119,6 +122,14 @@ def urgency(
             else:
                 for cid in living:
                     add(cid, 2, "news from Earth")
+        elif e.type == "quarrel":
+            for cid in living:
+                if cid in (e.a, e.b):
+                    add(cid, 3, "a quarrel")
+                else:
+                    add(cid, 1, "a quarrel nearby")
+        elif e.type == "fell_ill" and e.colonist in living:
+            add(e.colonist, 2, "feeling ill")
         elif e.type in ALL_WAKE:
             for cid in living:
                 add(cid, 2, e.type.replace("_", " "))
@@ -130,9 +141,12 @@ def urgency(
     damaged = any(
         b.built and b.health < 99.5 and not b.repairing_by for b in world.buildings.values()
     )
-    for c in world.living():
-        if damaged and c.role == Role.ENGINEER:
+    sick = any(c.ill for c in world.present())
+    for c in world.present():
+        if damaged and c.role == Role.ENGINEER and not c.ill:
             add(c.id, 2.5, "something needs repair")
+        if sick and can_treat(world, c.id) and not c.ill:
+            add(c.id, 2.5, "someone needs care")
     if living:
         add(living[turn % len(living)], 1.2, "their turn")  # someone always gets a moment
     return dict(score), dict(why)
@@ -141,7 +155,7 @@ def urgency(
 def woke(world: WorldState, new: list[Stored], turn: int, cap: int) -> Woke:
     """The routing decision: the most urgent colonists, up to the cap, and why."""
     score, why = urgency(world, new, turn)
-    living = {c.id for c in world.living()}
+    living = {c.id for c in world.present()}
     ranked = sorted((cid for cid in score if cid in living), key=lambda cid: (-score[cid], cid))
     wanted = [cid for cid in ranked if score[cid] >= 1]
     return Woke(
@@ -216,7 +230,10 @@ def think(payload: dict, runtime: Runtime[Colony]) -> dict[str, Any]:
                 "recalled": [(m.sol, m.text, m.score) for m in recalled],
                 "fallback": fallback,
                 "intents": turn["intents"],
-                "ms": round((time.monotonic() - started) * 1000),
+                # wall-clock latency of a model call; instinct runs stay byte-for-byte reproducible
+                "ms": None
+                if ctx.mind.name == "instinct"
+                else round((time.monotonic() - started) * 1000),
             }
         ]
     }
@@ -244,6 +261,10 @@ def act(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
         tl.record(result)
         if result.approved and p.effect.kind == "child":
             tl.record(birth(tl.head, p.effect.parents))
+        if result.approved and p.effect.kind == "expedition":
+            leaving = depart(tl.head, p.effect)
+            if leaving:
+                tl.record(leaving)
     return {}
 
 

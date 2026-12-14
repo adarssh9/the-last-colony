@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from ..engine.intents import RESEARCH, RESEARCH_HINTS, open_research, researchers
+from ..engine.catalog import BUILDABLE, BUILT_DOES, EXPEDITIONS, PLACES, RULES
+from ..engine.intents import RESEARCH, RESEARCH_HINTS, can_treat, open_research, researchers
 from ..engine.models import Colonist, WorldState
 from .memory import Recalled
 
@@ -22,13 +23,16 @@ Colony laws:
 
 How to act this turn:
 - Return a short private thought and at most three intents, as the schema describes.
-- Intent kinds are exactly: say, propose, vote, repair, research, feel. Refer to \
+- Intent kinds are exactly: say, propose, vote, repair, research, feel, treat (care for \
+someone ill or hurt), reconcile (make peace with someone you fell out with). Refer to \
 colonists and buildings by the ids listed in the briefing.
 - Your thought is private. The others only learn what you say or do.
 - Speaking: channel "council" and "nearby" are heard by everyone present; "private" is \
 heard only by the colonist named in "to".
 - Proposals must use an effect the colony can carry out: repair, ration, lights, build \
-(only with a blueprint), law, child, adopt, earth_reply, or none.
+(needs the know-how and the materials), law, child, adopt, earth_reply, expedition \
+(destination and one to three members), rule (food_ration or double_shifts, on or off), \
+exile, pardon, or none.
 - Only colonists with repair skill can repair. Anyone can propose a repair and name an \
 engineer as the worker.
 - Vote on every open proposal you have not voted on yet. Do not propose what is already \
@@ -41,7 +45,9 @@ spoken lines under 30 words.
 
 BRIEFING = """It is {stamp}.
 Oxygen {oxygen:.0f}%, food {food:.0f}%, water {water:.0f}%, power {power:.0f}%, morale \
-{morale:.0f}%. Water ration {ration:.0%}{lights}.
+{morale:.0f}%, materials {materials:.0f}%. Water ration {ration:.0%}{lights}.
+Mission control's trust in the colony: {standing:.0f}/100.
+You feel {mood}.
 {weather}{damage}
 Colonist ids: {people}
 Building ids: {places}
@@ -60,6 +66,61 @@ Most recently:
 </heard>
 
 What do you do now?"""
+
+
+def _mood(agent: Colonist) -> str:
+    s = agent.stress
+    if s >= 0.75:
+        feel = "exhausted and on edge; small things set you off"
+    elif s >= 0.5:
+        feel = "tense"
+    elif s >= 0.3:
+        feel = "steady"
+    else:
+        feel = "calm"
+    if agent.ill:
+        feel += ", and you are " + ("feverish" if agent.ill == "fever" else "hurt")
+    return feel
+
+
+def _rulebook(agent: Colonist, world: WorldState) -> list[str]:
+    """What the wider rulebook lets this colonist see and do right now."""
+    out = []
+    if world.rules:
+        out.append("Rules in force: " + "; ".join(RULES[r] for r in world.rules) + ".")
+    for x in world.expeditions.values():
+        names = ", ".join(world.colonists[m].short for m in x.members)
+        back = x.back_at - world.clock
+        where = PLACES[x.destination]
+        out.append(f"Out on an expedition to {where}: {names}, back in about {back:.0f} hours.")
+    exiled = [c.short for c in world.living() if c.away == "exiled"]
+    if exiled:
+        out.append("In exile: " + ", ".join(exiled) + ".")
+    sick = [c for c in world.present() if c.ill]
+    for c in sick:
+        how = "has a fever" if c.ill == "fever" else "is injured"
+        out.append(f"{c.short} ({c.id}) {how}, health {c.health:.0f}%.")
+    if sick:
+        who = [c.short for c in world.present() if can_treat(world, c.id)]
+        out.append("Who can treat: " + (", ".join(who) if who else "nobody yet") + ".")
+    strained = [c.short for c in world.present() if c.stress >= 0.75 and c.id != agent.id]
+    if strained:
+        out.append("Close to breaking: " + ", ".join(strained) + ".")
+    for bid, (needs, materials, power) in BUILDABLE.items():
+        b = world.buildings.get(bid)
+        if not b or b.built or needs not in world.discoveries:
+            continue
+        doing = f", {b.repairing_by} is building it" if b.repairing_by else ""
+        out.append(
+            f"Can build {bid} ({b.name}: {BUILT_DOES[bid]}) for {materials:.0f} materials "
+            f"and {power:.0f} power{doing}."
+        )
+    if not world.expeditions:
+        places = "; ".join(
+            f"{k} ({hours:.0f} h, {what})" for k, (hours, _, what) in EXPEDITIONS.items()
+        )
+        out.append(f"Expedition destinations: {places}.")
+    return out
 
 
 def _fmt_list(lines: list[str], empty: str = "- none") -> str:
@@ -120,6 +181,7 @@ def briefing(
         )
     if world.pets:
         extras.append("Pets: " + ", ".join(f"{p} (with {o})" for p, o in world.pets.items()) + ".")
+    extras += _rulebook(agent, world)
     return BRIEFING.format(
         stamp=world.stamp,
         oxygen=r.oxygen,
@@ -129,6 +191,9 @@ def briefing(
         morale=r.morale,
         ration=world.policy.water_ration,
         lights=", essential lights only" if world.policy.essential_lights_only else "",
+        materials=r.materials,
+        standing=world.earth.standing,
+        mood=_mood(agent),
         weather=(weather.capitalize() + ".\n") if weather else "",
         damage=("Damaged:\n" + "\n".join(damaged) + "\n") if damaged else "",
         people=", ".join(f"{c.id} ({c.short}, {c.role.value})" for c in world.living()),

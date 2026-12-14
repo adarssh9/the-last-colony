@@ -11,15 +11,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from ..engine.catalog import BUILDABLE
 from ..engine.intents import (
     RESEARCH_HINTS,
     AgentTurn,
     FeelIntent,
     ProposeIntent,
+    ReconcileIntent,
     RepairIntent,
     ResearchIntent,
     SayIntent,
+    TreatIntent,
     VoteIntent,
+    can_treat,
     open_research,
     researchers,
 )
@@ -28,10 +32,13 @@ from ..engine.models import (
     BuildEffect,
     ChildEffect,
     Colonist,
+    EarthReplyEffect,
+    ExpeditionEffect,
     LightsEffect,
     Proposal,
     RationEffect,
     Role,
+    RuleEffect,
     WorldState,
 )
 from ..engine.rng import stream
@@ -129,7 +136,7 @@ class RuleMind:
 
         busy = any(b.repairing_by == agent.id for b in world.buildings.values())
         can_fix = agent.role == Role.ENGINEER or agent.skills.get("repair", 0) >= 0.4
-        if adult and can_fix and not busy and len(intents) < 3:
+        if adult and can_fix and not busy and not agent.ill and len(intents) < 3:
             damaged = sorted(
                 (
                     b
@@ -161,8 +168,19 @@ class RuleMind:
             intents.append(ResearchIntent(topic=mine[0]))
             thought = f"Time to work out {RESEARCH_HINTS[mine[0]]}."
 
+        sick = [c for c in world.present() if c.ill and (c.id != agent.id or c.ill == "injury")]
+        if sick and len(intents) < 3 and can_treat(world, agent.id):
+            patient = min(sick, key=lambda c: c.health)
+            intents.append(TreatIntent(patient=patient.id))
+            thought = f"{patient.short} needs care before anything else."
+
         if agent.role == Role.COMMANDER and len(intents) < 3:
             kinds = {p.effect.kind for p in open_props}
+            proposal = self._command(agent, world, kinds)
+            if proposal:
+                intents.append(proposal)
+                thought = proposal.detail or proposal.title
+                kinds.add(proposal.effect.kind)
             if r.water < 40 and world.policy.water_ration > 0.8 and "ration" not in kinds:
                 intents.append(
                     ProposeIntent(title="Ration water to 80%", effect=RationEffect(water=0.8))
@@ -189,6 +207,23 @@ class RuleMind:
                             effect=BuildEffect(building="workshop", worker=worker),
                         )
                     )
+
+        rival = min(
+            (c for c in world.present() if c.id != agent.id and c.stage != "child"),
+            key=lambda c: agent.trust.get(c.id, 0.5),
+            default=None,
+        )
+        if (
+            rival
+            and adult
+            and len(intents) < 3
+            and agent.trust.get(rival.id, 0.5) < 0.5
+            and agent.stress > 0.4
+            and agent.traits.agreeableness > 0.6
+            and rng.random() < 0.3
+        ):
+            intents.append(ReconcileIntent(other=rival.id))
+            thought = f"I have been unfair to {rival.short}. Better to say so."
 
         if (
             world.strays
@@ -246,6 +281,89 @@ class RuleMind:
         return Decision(turn=AgentTurn(thought=thought, intents=intents[:3]), recalled=memories)
 
     @staticmethod
+    def _command(agent: Colonist, world: WorldState, kinds: set[str]) -> ProposeIntent | None:
+        """What a commander's instinct puts to the council beyond the basics."""
+        r = world.resources
+        told = world.planet.told
+        waiting = "order" in told and "order:answered" not in told and "order:ignored" not in told
+        if waiting and "earth_reply" not in kinds:
+            share = 0.5 if r.water > 55 else 0.25
+            return ProposeIntent(
+                title=f"Send Earth {share:.0%} of the ice",
+                detail="Keep Mission control on our side without going thirsty.",
+                effect=EarthReplyEffect(order="ice", fraction=share),
+            )
+        engineers = [c.id for c in world.voters() if c.role == Role.ENGINEER and not c.ill]
+        if "build" not in kinds and engineers:
+            for bid, (needs, materials, power) in BUILDABLE.items():
+                b = world.buildings.get(bid)
+                if (
+                    b
+                    and not b.built
+                    and not b.repairing_by
+                    and needs in world.discoveries
+                    and r.materials >= materials
+                    and r.power >= power + 5
+                ):
+                    return ProposeIntent(
+                        title=f"Build the {b.name.lower()}",
+                        detail="We have what it takes. Let us use it.",
+                        effect=BuildEffect(building=bid, worker=engineers[0]),
+                    )
+        if "rule" not in kinds:
+            damaged = sum(1 for b in world.buildings.values() if b.built and b.health < 80)
+            if r.food < 35 and "food_ration" not in world.rules:
+                return ProposeIntent(
+                    title="Ration food",
+                    detail="Smaller plates until the greenhouse catches up.",
+                    effect=RuleEffect(rule="food_ration", on=True),
+                )
+            if r.food > 70 and "food_ration" in world.rules:
+                return ProposeIntent(
+                    title="End food rationing",
+                    detail="The stores are full again.",
+                    effect=RuleEffect(rule="food_ration", on=False),
+                )
+            if damaged >= 2 and "double_shifts" not in world.rules:
+                return ProposeIntent(
+                    title="Double shifts on repairs",
+                    detail="Too much is broken to wait.",
+                    effect=RuleEffect(rule="double_shifts", on=True),
+                )
+            if damaged == 0 and "double_shifts" in world.rules:
+                return ProposeIntent(
+                    title="Back to normal shifts",
+                    detail="Everything is fixed. Let people rest.",
+                    effect=RuleEffect(rule="double_shifts", on=False),
+                )
+        if (
+            "expedition" not in kinds
+            and not world.expeditions
+            and r.materials < 30
+            and r.food > 45
+            and r.oxygen > 50
+        ):
+            fit = sorted(
+                (
+                    c
+                    for c in world.voters()
+                    if c.id != agent.id and not c.ill and c.role != Role.ELDER
+                ),
+                key=lambda c: (c.stress, c.id),
+            )
+            if len(world.voters()) - 2 >= 2 and len(fit) >= 2:
+                ridge = "north_signal" in world.discoveries and (
+                    "ridge_beacon" not in world.discoveries
+                )
+                where = "north_ridge" if ridge else "old_lander"
+                return ProposeIntent(
+                    title=f"Expedition to the {'north ridge' if ridge else 'old lander'}",
+                    detail="We are running out of parts. Two of us go, together.",
+                    effect=ExpeditionEffect(destination=where, members=[fit[0].id, fit[1].id]),
+                )
+        return None
+
+    @staticmethod
     def _lean(agent: Colonist, world: WorldState, p: Proposal) -> tuple[bool, str]:
         t, r = agent.traits, world.resources
         match p.effect.kind:
@@ -270,6 +388,28 @@ class RuleMind:
                 return ok, "It is happy to see us." if ok else "Unknown biology. Quarantine first."
             case "law":
                 return t.agreeableness > 0.35, "Rules keep us alive."
+            case "expedition":
+                if agent.id in p.effect.members:
+                    return True, "I will go."
+                ok = t.neuroticism < 0.6
+                return ok, "We need what is out there." if ok else "Too risky. Not now."
+            case "rule":
+                if not p.effect.on:
+                    return True, "Good. Back to normal."
+                if p.effect.rule == "food_ration":
+                    ok = r.food < 50 or t.conscientiousness > 0.7
+                    return ok, "Better hungry than empty." if ok else "We are not starving."
+                ok = t.conscientiousness > 0.55 or agent.stress < 0.4
+                return ok, "Let us get it done." if ok else "We are already worn out."
+            case "exile":
+                target = p.effect.colonist
+                if target == agent.id:
+                    return False, "You cannot do this to me."
+                ok = agent.trust.get(target, 0.5) < 0.3 and t.agreeableness < 0.4
+                return ok, "They brought it on themselves." if ok else "We do not abandon our own."
+            case "pardon":
+                ok = t.agreeableness > 0.5
+                return ok, "Bring them home." if ok else "Not yet."
         return True, "Fine by me."
 
     @staticmethod

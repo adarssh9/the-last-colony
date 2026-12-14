@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..engine.catalog import FINDS, PLACES
 from ..engine.chronicle import Stored
 from ..engine.models import WorldState
 
@@ -34,7 +35,7 @@ def _changes(changes: dict[str, float]) -> str:
 def perceive(world: WorldState, stored: Stored) -> list[Percept]:
     """First-person memories created by one event. `world` is the state after it."""
     e = stored.event
-    everyone = [c.id for c in world.living()]
+    everyone = [c.id for c in world.present()]  # nobody hears the colony from the ridge
     out: list[Percept] = []
 
     def all_(text: str, imp: float, skip: set[str] | None = None) -> None:
@@ -103,6 +104,41 @@ def perceive(world: WorldState, stored: Stored) -> list[Percept]:
         case "breakdown":
             b = world.buildings[e.building]
             all_(f"{e.cause} {b.name} is down to {b.health:.0f}%.", 0.7)
+        case "expedition_left":
+            x = e.expedition
+            names = " and ".join(_name(world, m) for m in x.members)
+            where = PLACES.get(x.destination, x.destination)
+            for m in x.members:
+                out.append(Percept(m, f"I set out for {where}.", 0.75))
+            all_(f"{names} left for {where}.", 0.6)
+        case "expedition_returned":
+            x, o = e.expedition, e.expedition.outcome
+            where = PLACES.get(x.destination, x.destination)
+            found = f" We found {FINDS[o.find][0].lower()}." if o.find in FINDS else ""
+            for m in x.members:
+                hurt = " I got hurt out there." if m in o.injuries else ""
+                out.append(Percept(m, f"I came back from {where}.{hurt}{found}", 0.85))
+            names = " and ".join(_name(world, m) for m in x.members)
+            all_(f"{names} came back from {where}.{found}", 0.65, set(x.members))
+        case "fell_ill":
+            out.append(Percept(e.colonist, "I woke up burning with fever.", 0.85))
+            all_(f"{_name(world, e.colonist)} came down with a fever.", 0.6, {e.colonist})
+        case "treated" if e.by == e.patient:
+            out.append(Percept(e.by, "I patched up my own injury.", 0.6))
+        case "treated":
+            out.append(Percept(e.patient, f"{_name(world, e.by)} looked after me.", 0.75))
+            out.append(Percept(e.by, f"I treated {_name(world, e.patient)}.", 0.55))
+        case "quarrel":
+            a, b = _name(world, e.a), _name(world, e.b)
+            out.append(Percept(e.a, f"I lost my temper with {b} about {e.about}.", 0.8))
+            out.append(Percept(e.b, f"{a} went for me about {e.about}.", 0.8))
+            all_(f"{a} and {b} argued about {e.about}.", 0.5, {e.a, e.b})
+        case "reconciled":
+            a, b = _name(world, e.a), _name(world, e.b)
+            out.append(Percept(e.a, f"I made peace with {b}.", 0.7))
+            out.append(Percept(e.b, f"{a} came to make peace with me.", 0.7))
+        case "earth_standing":
+            all_(f"Mission control's opinion of us changed: {e.reason}.", 0.55)
         case "artifact_found":
             all_("The drill hit something that is not ice: a pulsing crystal.", 0.85)
         case "colonist_joined":

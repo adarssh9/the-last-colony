@@ -44,6 +44,11 @@ HIGHLIGHTS = {
     "weather",
     "breakdown",
     "structure_completed",
+    "expedition_left",
+    "expedition_returned",
+    "fell_ill",
+    "quarrel",
+    "earth_standing",
 }
 
 
@@ -260,7 +265,15 @@ def season_stats(
             "water": round(r.water),
             "power": round(r.power),
             "morale": round(r.morale),
+            "materials": round(r.materials),
         },
+        "earth": round(end.earth.standing),
+        "rules": list(end.rules),
+        "built": [
+            b.name for b in end.buildings.values() if b.built and not start.buildings[b.id].built
+        ]
+        if all(bid in start.buildings for bid in end.buildings)
+        else [],
         "highlights": highlights[-40:],
     }
 
@@ -350,8 +363,11 @@ def summary_markdown(result: SeasonResult, run_url: str | None = None) -> str:
         (
             "Resources at the end",
             f"O2 {r['oxygen']}% · food {r['food']}% · water {r['water']}% · "
-            f"power {r['power']}% · morale {r['morale']}%",
+            f"power {r['power']}% · morale {r['morale']}% · materials {r.get('materials', 0)}%",
         ),
+        ("Built", ", ".join(st.get("built", [])) or "nothing new"),
+        ("Rules in force", ", ".join(st.get("rules", [])) or "none"),
+        ("Earth's trust", f"{st.get('earth', 55)}/100"),
     ]
     lines += ["", "| | |", "|---|---|", *[f"| {k} | {v} |" for k, v in rows]]
     if st["highlights"]:

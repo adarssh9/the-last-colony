@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .engine.catalog import FINDS, PLACES
 from .engine.chronicle import Stored
 from .engine.models import WorldState
 from .engine.planet import describe
@@ -112,6 +113,48 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
             return out("system", f"{e.reason.capitalize()}: {changes}.")
         case "creature_arrived":
             return out("system", f"A {e.species} wandered in. They are calling it {e.name}.")
+        case "expedition_left":
+            x = e.expedition
+            names = " and ".join(_n(world, m) for m in x.members)
+            where = PLACES.get(x.destination, x.destination)
+            hours = x.back_at - x.left_at
+            text = f"{names} set out for {where}, back in about {hours:.0f} hours."
+            return out("system", text, members=x.members, destination=x.destination, hours=hours)
+        case "expedition_returned":
+            x, o = e.expedition, e.expedition.outcome
+            names = " and ".join(_n(world, m) for m in x.members)
+            haul = [
+                f"{v:+.0f} {k}"
+                for k, v in (("materials", o.materials), ("water", o.water), ("food", o.food))
+                if v
+            ]
+            text = f"{names} came back from {PLACES.get(x.destination, x.destination)}"
+            text += f": {', '.join(haul)}." if haul else " empty-handed."
+            hurt = [f"{_n(world, m)} is hurt" for m in o.injuries]
+            if hurt:
+                text += " " + "; ".join(hurt) + "."
+            if o.find:
+                text += f" They found something: {FINDS.get(o.find, (o.find, ''))[0]}."
+            return out("system", text, members=x.members, find=o.find, injuries=o.injuries)
+        case "fell_ill":
+            how = "came down with a fever" if e.kind == "fever" else "is hurt"
+            return out("system", f"{_n(world, e.colonist)} {how}.", actor=e.colonist, ill=e.kind)
+        case "treated":
+            text = (
+                f"{_n(world, e.by)} treated their own injury."
+                if e.by == e.patient
+                else f"{_n(world, e.by)} treated {_n(world, e.patient)}."
+            )
+            return out("system", text, actor=e.by, to=e.patient)
+        case "quarrel":
+            text = f"{_n(world, e.a)} and {_n(world, e.b)} argued about {e.about}."
+            return out("quarrel", text, actor=e.a, to=e.b, about=e.about)
+        case "reconciled":
+            text = f"{_n(world, e.a)} made peace with {_n(world, e.b)}."
+            return out("trust", text, actor=e.a, to=e.b)
+        case "earth_standing":
+            text = f"Mission control: {e.reason} (trust {e.delta:+.0f})."
+            return out("earth", text, delta=e.delta)
         case "artifact_found":
             return out(
                 "discovery", "Something under the drill", detail="A pulsing crystal lattice."

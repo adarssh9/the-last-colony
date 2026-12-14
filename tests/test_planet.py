@@ -204,7 +204,8 @@ def test_colonists_know_who_can_study_what_the_planet_brought():
     again = ResearchIntent(topic="algae")
     (refused,) = resolve(world, "ilya", again)
     assert refused.reason == (
-        "algae is already understood; still open to research: artifact_study, cold_tomatoes"
+        "algae is already understood; still open to research: "
+        "artifact_study, cold_tomatoes, water_recycling"
     )
     (found,) = resolve(world, "ilya", turn.intents[0])
     assert found.type == "discovery" and found.key == "artifact_study"

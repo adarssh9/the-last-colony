@@ -11,7 +11,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from .models import Colonist, Effect, Proposal, Role, WorldState
+from .catalog import BUILDABLE
+from .models import Colonist, Effect, Expedition, Proposal, Role, WorldState
 
 
 class _Event(BaseModel):
@@ -97,7 +98,7 @@ class ResourceShift(_Event):
 
     type: Literal["resource_shift"] = "resource_shift"
     reason: str
-    changes: dict[Literal["oxygen", "food", "water", "power", "morale"], float]
+    changes: dict[Literal["oxygen", "food", "water", "power", "morale", "materials"], float]
 
 
 class EarthMessage(_Event):
@@ -130,6 +131,7 @@ class ArtifactFound(_Event):
 class ColonistJoined(_Event):
     type: Literal["colonist_joined"] = "colonist_joined"
     colonist: Colonist
+    source: Literal["visitor", "earth"] = "visitor"
 
 
 # --- the planet's own doing (engine/planet.py) ---------------------------------
@@ -153,6 +155,58 @@ class PlanetStirred(_Event):
     calm_hours: float | None  # None: nothing had happened yet on this timeline
     comfort: float
     odds: float
+
+
+# --- the wider rulebook: expeditions, health, quarrels, Earth --------------------
+
+
+class ExpeditionLeft(_Event):
+    """Colonists walk out of the colony. What they will bring back is already rolled."""
+
+    type: Literal["expedition_left"] = "expedition_left"
+    expedition: Expedition
+
+
+class ExpeditionReturned(_Event):
+    """The trip comes home, carrying what was rolled when it left."""
+
+    type: Literal["expedition_returned"] = "expedition_returned"
+    expedition: Expedition
+
+
+class FellIll(_Event):
+    type: Literal["fell_ill"] = "fell_ill"
+    colonist: str
+    kind: Literal["fever", "injury"] = "fever"
+
+
+class Treated(_Event):
+    type: Literal["treated"] = "treated"
+    patient: str
+    by: str
+
+
+class Quarrel(_Event):
+    """Two strained colonists who trust each other little have it out."""
+
+    type: Literal["quarrel"] = "quarrel"
+    a: str
+    b: str
+    about: str
+
+
+class Reconciled(_Event):
+    type: Literal["reconciled"] = "reconciled"
+    a: str
+    b: str
+
+
+class EarthStanding(_Event):
+    """Mission control's opinion of the colony changes for a reason of its own."""
+
+    type: Literal["earth_standing"] = "earth_standing"
+    delta: float
+    reason: str
 
 
 # --- agents and the council ---------------------------------------------------
@@ -264,6 +318,13 @@ Event = Annotated[
     | CreatureArrived
     | ArtifactFound
     | ColonistJoined
+    | ExpeditionLeft
+    | ExpeditionReturned
+    | FellIll
+    | Treated
+    | Quarrel
+    | Reconciled
+    | EarthStanding
     | Breakdown
     | PlanetStirred
     | Spoke
@@ -308,6 +369,11 @@ STIRS = (
     ColonistDied,
     ChildBorn,
     Discovery,
+    ExpeditionLeft,
+    ExpeditionReturned,
+    FellIll,
+    Quarrel,
+    EarthStanding,
 )
 RECENT_CHOICES = 3  # how many of its own choices the storyteller avoids repeating
 
@@ -328,13 +394,29 @@ def _damage(world: WorldState, impacts: list[Impact]) -> None:
             b.health = max(6.0, b.health - hit.damage)
 
 
+def _stress(c: Colonist, delta: float) -> None:
+    c.stress = round(_clamp(c.stress + delta, 0.0, 1.0), 4)
+
+
+def _trust(world: WorldState, a: str, b: str, delta: float) -> None:
+    for x, y in ((a, b), (b, a)):
+        t = world.colonists[x].trust
+        t[y] = round(_clamp(t.get(y, 0.5) + delta, 0.0, 1.0), 3)
+
+
+def _standing(world: WorldState, delta: float) -> None:
+    world.earth.standing = round(_clamp(world.earth.standing + delta), 2)
+
+
 def _apply_effect(world: WorldState, effect: Effect) -> None:
     match effect.kind:
         case "repair":
             world.buildings[effect.building].repairing_by = effect.worker
         case "build":
+            _, materials, power = BUILDABLE.get(effect.building, ("", 0.0, 20.0))
             world.buildings[effect.building].repairing_by = effect.worker
-            world.resources.power = _clamp(world.resources.power - 20)
+            world.resources.power = _clamp(world.resources.power - power)
+            world.resources.materials = _clamp(world.resources.materials - materials)
         case "ration":
             world.policy.water_ration = effect.water
         case "lights":
@@ -350,8 +432,29 @@ def _apply_effect(world: WorldState, effect: Effect) -> None:
             world.resources.water = _clamp(world.resources.water - 8 * effect.fraction)
             if "order:answered" not in world.planet.told:
                 world.planet.told.append("order:answered")
-        case "child" | "none":
-            pass  # a child arrives through ChildBorn; "none" changes nothing
+            _standing(world, 12 * effect.fraction - 4)
+            world.earth.order_since = None
+        case "rule":
+            if effect.on and effect.rule not in world.rules:
+                world.rules.append(effect.rule)
+            elif not effect.on and effect.rule in world.rules:
+                world.rules.remove(effect.rule)
+        case "exile":
+            c = world.colonists[effect.colonist]
+            c.away = "exiled"
+            for b in world.buildings.values():
+                if b.repairing_by == c.id:
+                    b.repairing_by = None
+            world.resources.morale = _clamp(world.resources.morale - 10)
+            for other in world.present():
+                _stress(other, 0.08)
+        case "pardon":
+            c = world.colonists[effect.colonist]
+            if c.away == "exiled":
+                c.away = None
+                world.resources.morale = _clamp(world.resources.morale + 5)
+        case "child" | "none" | "expedition":
+            pass  # a child arrives through ChildBorn, an expedition through ExpeditionLeft
 
 
 def apply(world: WorldState, event: Event) -> WorldState:
@@ -375,6 +478,10 @@ def apply(world: WorldState, event: Event) -> WorldState:
                 if b.repairing_by == cid:
                     b.repairing_by = None
             w.resources.morale = _clamp(w.resources.morale - 15)
+            _standing(w, -4)
+            for other in w.present():
+                if other.trust.get(cid, 0) > 0.7:
+                    _stress(other, 0.2)
         case CameOfAge(colonist=cid):
             w.colonists[cid].role = Role.SETTLER
         case MeteorShower(impacts=impacts):
@@ -403,8 +510,63 @@ def apply(world: WorldState, event: Event) -> WorldState:
         case ArtifactFound():
             if "artifact" not in w.discoveries:
                 w.discoveries.append("artifact")
-        case ColonistJoined(colonist=c):
+        case ColonistJoined(colonist=c, source=source):
             w.colonists[c.id] = c.model_copy(deep=True)
+            if source == "earth":
+                w.earth.last_settler = w.clock
+        case ExpeditionLeft(expedition=x):
+            w.expeditions[x.id] = x.model_copy(deep=True)
+            for m in x.members:
+                w.colonists[m].away = x.id
+            w.resources.food = _clamp(w.resources.food - 1.5 * len(x.members))
+        case ExpeditionReturned(expedition=trip):
+            xid = trip.id
+            x = w.expeditions.pop(xid, trip)
+            out, r = x.outcome, w.resources
+            r.materials = _clamp(r.materials + out.materials)
+            r.water = _clamp(r.water + out.water)
+            r.food = _clamp(r.food + out.food)
+            r.morale = _clamp(r.morale + 4)
+            for m in x.members:
+                c = w.colonists[m]
+                if c.away == xid:
+                    c.away = None
+                hurt = out.injuries.get(m, 0.0)
+                if hurt and c.alive:
+                    c.health = max(5.0, c.health - hurt)
+                    if hurt >= 12:
+                        c.ill = "injury"
+                        _saw(w, "injury")
+                    _stress(c, 0.1)
+            if out.find and out.find not in w.discoveries:
+                w.discoveries.append(out.find)
+            _saw(w, "expedition")
+        case FellIll(colonist=cid, kind=kind):
+            c = w.colonists[cid]
+            c.ill = kind
+            _stress(c, 0.1)
+            _saw(w, kind)
+        case Treated(patient=pid):
+            c = w.colonists[pid]
+            c.ill = None
+            c.health = _clamp(c.health + 8)
+            _stress(c, -0.05)
+        case Quarrel(a=a, b=b):
+            _trust(w, a, b, -0.06)
+            for x in (a, b):
+                _stress(w.colonists[x], 0.05)
+            w.resources.morale = _clamp(w.resources.morale - 3)
+            w.planet.last_quarrel = w.clock
+        case Reconciled(a=a, b=b):
+            _trust(w, a, b, 0.08)
+            for x in (a, b):
+                _stress(w.colonists[x], -0.08)
+        case EarthStanding(delta=d):
+            _standing(w, d)
+            if w.earth.order_since is not None and d < 0:
+                w.earth.order_since = None
+                if "order:ignored" not in w.planet.told:
+                    w.planet.told.append("order:ignored")
         case ProposalMade(proposal=p):
             w.proposals[p.id] = p.model_copy(deep=True)
         case VoteCast(proposal=pid, voter=voter, yes=yes):
@@ -414,12 +576,20 @@ def apply(world: WorldState, event: Event) -> WorldState:
             p.status = "approved" if ok else "rejected"
             if ok:
                 _apply_effect(w, p.effect)
+            elif p.by in w.colonists:  # losing a vote stings, most of all against friends
+                author = w.colonists[p.by]
+                _stress(author, 0.1)
+                for voter, yes in p.votes.items():
+                    if not yes and voter != p.by:
+                        t = author.trust
+                        t[voter] = round(_clamp(t.get(voter, 0.5) - 0.03, 0.0, 1.0), 3)
         case TrustChanged(source=src, target=dst, delta=d):
             trust = w.colonists[src].trust
             trust[dst] = round(_clamp(trust.get(dst, 0.5) + d, 0.0, 1.0), 3)
         case Discovery(key=key):
             if key not in w.discoveries:
                 w.discoveries.append(key)
+                _standing(w, 2)
         case ChildBorn(child=child):
             w.colonists[child.id] = child.model_copy(deep=True)
             for pid in child.parents:
@@ -437,6 +607,11 @@ def apply(world: WorldState, event: Event) -> WorldState:
         case EarthMessage(kind="order"):
             if "order" not in w.planet.told:
                 w.planet.told.append("order")
+                w.earth.order_since = w.clock
+        case EarthMessage(kind="news"):
+            mark = f"warning:{w.sol // 5}"
+            if mark not in w.planet.told:
+                w.planet.told.append(mark)
         case EarthMessage():
             pass
         case _:

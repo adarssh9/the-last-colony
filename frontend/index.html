@@ -22,6 +22,7 @@ h1,h2,h3,h4{font-family:"Chakra Petch",Inter,sans-serif}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .tag{position:absolute;left:0;top:0;display:flex;align-items:center;gap:4px;font:600 13px/1 "Chakra Petch",sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;will-change:transform}
 .tag i{width:8px;height:8px;border-radius:50%;background:var(--rc);box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.tag.ill::after{content:"+";margin-left:1px;color:#ff6b5b;font-weight:800;font-size:15px}
 .bub{position:absolute;left:0;top:0;width:max-content;max-width:240px;padding:7px 11px 8px;border-radius:12px;background:#fffaf2;color:#1f2627;font:14px/1.35 Inter,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.28);will-change:transform}
 .bub b{display:block;font:700 13px/1.2 "Chakra Petch",sans-serif;color:var(--rd)}
 .bub::after{content:"";position:absolute;left:calc(50% - 7px);bottom:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fffaf2}
@@ -477,7 +478,7 @@ M.solar.map=solarTex;M.solar.color.set('#ffffff');M.crate.map=crateTex;M.crate.c
 M.haz=std('#ffffff',{map:hazTex,roughness:.6});M.gauge=std('#ffffff',{map:gaugeTex,roughness:.35});M.gold=std('#e8b84a',{metalness:.85,roughness:.3});M.sock=std('#ffffff',{map:sockTex,side:T.DoubleSide,roughness:.9});
 const padMat=new T.MeshStandardMaterial({map:padTex,roughness:.85});
 // object-space triplanar mapping: panel seams keep the same size on every shape, no UVs needed
-function triplanar(mat,tex,sc,sc2){mat.onBeforeCompile=sh=>{sh.uniforms.tMap={value:tex};sh.uniforms.tSc={value:new T.Vector2(sc,sc2||0)};
+function triplanar(mat,tex,sc,sc2){mat.userData.objSpace=true;mat.onBeforeCompile=sh=>{sh.uniforms.tMap={value:tex};sh.uniforms.tSc={value:new T.Vector2(sc,sc2||0)};
 sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vOP;varying vec3 vON;').replace('#include <begin_vertex>','#include <begin_vertex>\nvOP=position;vON=normal;');
 sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tMap;uniform vec2 tSc;varying vec3 vOP;varying vec3 vON;\nvec3 triS(float s){vec3 b=pow(abs(normalize(vON)),vec3(4.0));b/=b.x+b.y+b.z;return texture2D(tMap,vOP.zy*s).rgb*b.x+texture2D(tMap,vOP.xz*s).rgb*b.y+texture2D(tMap,vOP.xy*s).rgb*b.z;}').replace('#include <map_fragment>','#include <map_fragment>\nvec3 tpx=triS(tSc.x);if(tSc.y>0.0)tpx*=triS(tSc.y)*1.08;diffuseColor.rgb*=tpx;');};mat.customProgramCacheKey=()=>'tp'+sc+'_'+(sc2||0);}
 triplanar(M.white,panelTex,.21);triplanar(M.whiteDS,panelTex,.21);triplanar(M.panel,panelTex,.3);
@@ -679,6 +680,22 @@ box(g,.05,.36,1.5,winMat,1.61,1.1,0);cyl(g,.12,1.0,M.dark,-1.1,2.3,-.7,10);acUni
 sign(g,'WORKSHOP',0,1.56,1.23,0,1.2);crate(g,1.9,1.1,.45,.3);crate(g,1.95,.55,.4,.9);barrel(g,-1.95,1.0,M.panel);
 const slab=add(new T.BoxGeometry(4,.08,3.2),std('#8a8580'),b.pos.x,.04,b.pos.z,scene,false);slab.rotation.y=g.rotation.y;slab.receiveShadow=true;}
 
+/* ---------- plots the colony can build on once it learns how ---------- */
+function laterSite(id,name,deg,rad,r,h,build){const b=site(id,name,deg,rad,r,h),g=b.g;b.unbuilt=true;b.plot=true;b.noRoadLamp=true;g.visible=false;build(g);
+const slab=add(new T.BoxGeometry(r*2.2,.08,r*1.9),std('#8a8580'),b.pos.x,.04,b.pos.z,scene,false);slab.rotation.y=g.rotation.y;slab.receiveShadow=true;return b;}
+B.workshop.plot=true;
+laterSite('battery','Battery bank',272,13.5,1.8,1.7,g=>{box(g,3.5,.18,2.3,M.dark,0,.09,0);
+for(let i=0;i<4;i++)for(let j=0;j<2;j++){const x=-1.2+i*.8,z=-.5+j;box(g,.62,1.1,.7,M.panel,x,.73,z);box(g,.66,.06,.74,M.dark,x,1.31,z);box(g,.3,.05,.02,M.metal,x,.95,z+.36);dot(g,x+.2,1.12,z+.36,blinkA,.035);}
+cyl(g,.06,1.9,M.metal,1.6,.95,0,8);box(g,.08,.08,2.4,M.coral,1.6,1.85,-.9);box(g,3.1,.05,.12,M.haz,0,.2,1.16);sign(g,'BATTERY',0,1.62,1.18,0,1.0);});
+laterSite('recycler','Water recycler',167,17,1.9,2.7,g=>{cyl(g,.7,2.2,M.white,-.8,1.1,0,18);add(new T.SphereGeometry(.7,18,8,0,Math.PI*2,0,Math.PI/2),M.panel,-.8,2.2,0,g);
+cyl(g,.55,1.7,M.white,.85,.85,.2,18);add(new T.SphereGeometry(.55,18,8,0,Math.PI*2,0,Math.PI/2),M.panel,.85,1.7,.2,g);
+for(const y of[.55,1.55])add(new T.TorusGeometry(.72,.035,6,28),M.dark,-.8,y,0,g,false).rotation.x=Math.PI/2;add(new T.TorusGeometry(.57,.03,6,24),M.dark,.85,1.1,.2,g,false).rotation.x=Math.PI/2;
+pipe(g,[[-.1,.5,0],[0,.9,.1],[.3,1.1,.2]],.07);pipe(g,[[-.8,.3,.68],[0,.25,.95],[.85,.3,.72]],.06,M.coral);box(g,.9,.6,.6,M.dark,0,.3,-.85);ladder(g,-1.52,0,2.2,Math.PI/2);
+sign(g,'RECYCLER',0,1.55,.8,0,1.1,'#6cc4ff');});
+laterSite('infirmary','Infirmary',2,19,2.2,3.2,g=>{cyl(g,1.9,1.3,M.white,0,.65,0,22);add(new T.SphereGeometry(1.9,26,12,0,Math.PI*2,0,Math.PI/2),M.whiteDS,0,1.3,0,g);add(new T.CylinderGeometry(1.94,1.94,.14,22),winMat,0,1.15,0,g,false);
+box(g,1.2,1.5,.62,M.panel,0,.75,1.86);box(g,.62,.95,.05,M.dark,0,.48,2.18);const cr=std('#ff6b5b',{emissive:'#ff3b2b',emissiveIntensity:.25});box(g,.95,.05,.3,cr,0,3.21,0);box(g,.3,.05,.95,cr,0,3.21,0);
+acUnit(g,1.15,1.45,-.9);lamp(g,.48,1.15,2.2);sign(g,'INFIRMARY',0,1.25,2.2,0,1.1,'#ff6b5b');});
+
 /* ---------- greebles: the small parts that reward zooming in ---------- */
 {
 {const g=B.cmd.g;rail(g,1.5,2.62,10);acUnit(g,1.3,1.42,-.75);acUnit(g,-1.25,1.42,-.6);ladder(g,0,-2.32,1.4,Math.PI);boltRing(g,2.42,.07,24);
@@ -714,6 +731,7 @@ const flag={};{const a=280*Math.PI/180,x=Math.cos(a)*4.25,z=Math.sin(a)*4.25;add
 const fg=new T.PlaneGeometry(1.1,.68,16,6);fg.translate(.55,0,0);const fm=add(fg,new T.MeshStandardMaterial({map:flagTex,side:T.DoubleSide,roughness:.8}),x+.04,3.22,z);flag.m=fm;flag.base=Float32Array.from(fg.attributes.position.array);}
 
 /* roads, lamps, pipes */
+const propsFrom=scene.children.length;
 function segDist(px,pz,ax,az,bx,bz){const dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz;let t=l?((px-ax)*dx+(pz-az)*dz)/l:0;t=clamp(t,0,1);return Math.hypot(px-(ax+dx*t),pz-(az+dz*t));}
 const roads=[];
 for(const b of Object.values(B)){const a=Math.atan2(b.pos.z,b.pos.x),s=new T.Vector3(Math.cos(a)*4.4,0,Math.sin(a)*4.4),e=b.door,L=s.distanceTo(e);if(L<.5)continue;roads.push([s.x,s.z,e.x,e.z]);
@@ -725,6 +743,14 @@ tube([[B.o2.pos.x-1.5,.25,B.o2.pos.z-1.5],[11,.25,-1.5],[B.domeB.pos.x-1.2,.25,B
 tube([[B.o2.pos.x-2,.25,B.o2.pos.z-1],[6.5,.25,-3],[B.domeA.pos.x+1.6,.25,B.domeA.pos.z+2]]);
 tube([[B.greenhouse.pos.x+2,.25,B.greenhouse.pos.z-2.4],[8,.25,7.4],[B.o2.pos.x-.6,.25,B.o2.pos.z+1.6]]);
 tube([[B.drill.pos.x+1.5,.22,B.drill.pos.z-1.4],[-13,.22,-5],[B.cmd.pos.x-1.6,.22,B.cmd.pos.z-.4]],.1);
+// Roads, lamp posts, bulbs and pipes never move or change after this point, so meshes that share a
+// material are merged in world space. Transparent glows and object-space textures (unless already
+// at the origin) are left alone, so every pixel stays the same.
+(function mergeProps(list){const bk=new Map(),ID=new T.Matrix4();for(const o of list){if(!o.isMesh||o.isInstancedMesh||o.children.length||o.userData.dyn)continue;const mt=o.material;
+if(Array.isArray(mt)||mt.transparent)continue;o.updateMatrixWorld(true);if(mt.userData.objSpace&&!o.matrixWorld.equals(ID))continue;
+const k=mt.uuid+(o.castShadow?'c':'')+(o.receiveShadow?'r':'');if(!bk.has(k))bk.set(k,{mt,cs:o.castShadow,rs:o.receiveShadow,os:[]});bk.get(k).os.push(o);}
+for(const{mt,cs,rs,os}of bk.values()){if(os.length<2)continue;const gs=os.map(o=>{const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);return g;});
+for(const o of os)scene.remove(o);const m=new T.Mesh(mergeGeos(gs),mt);m.castShadow=cs;m.receiveShadow=rs;scene.add(m);}})(scene.children.slice(propsFrom));
 
 /* rocks and spires */
 {const rg=[new T.DodecahedronGeometry(1,0),new T.IcosahedronGeometry(1,0)];
@@ -870,7 +896,12 @@ const HY=.58;
 const suitM=std('#eef0ee',{roughness:.62}),shellM=std('#f2f2ee',{side:T.DoubleSide,roughness:.5}),darkS=std('#2f343a',{roughness:.7}),eyeM=new T.MeshBasicMaterial({color:'#15171a'}),glintM=new T.MeshBasicMaterial({color:'#ffffff'}),mouthM=new T.MeshBasicMaterial({color:'#3a1f1a'});
 const helmM=new T.MeshStandardMaterial({color:'#dff7f5',transparent:true,opacity:.2,roughness:.05,metalness:.3,depthWrite:false});helmM.userData.env=1.5;
 const shadowM=new T.MeshBasicMaterial({color:'#000000',transparent:true,opacity:.26,depthWrite:false});
-function outlineAll(grp){for(const m of grp.children.slice())if(m.isMesh&&!m.material.transparent&&m.material.isMeshStandardMaterial)outline(m);}
+// One outline mesh per part: every piece's outline merged in the part's space. Same vertices, same
+// normals, same shader and width, so the picture is identical, at one draw call instead of many.
+function outlineAll(grp){grp.updateMatrixWorld(true);const inv=new T.Matrix4().copy(grp.matrixWorld).invert(),mx=new T.Matrix4(),gs=[];
+for(const m of grp.children.slice()){if(!m.isMesh||m.material.transparent||!m.material.isMeshStandardMaterial)continue;if(m.userData.dyn){outline(m);continue;}
+const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();mx.multiplyMatrices(inv,m.matrixWorld);g.applyMatrix4(mx);gs.push(g);}
+if(!gs.length)return;const o=new T.Mesh(gs.length===1?gs[0]:mergeGeos(gs),olMat);o.raycast=()=>{};grp.add(o);}
 function makeColonist(d,at){
 const c=Object.assign({pos:at.clone(),path:[],busy:false,inside:null,phase:Math.random()*9,face:0,status:'Settling in',waitT:rnd(1,4),moving:false,run:false,working:false,crouch:0,talking:false,bub:null,parents:[],children:[],blinkT:rnd(1,4),dance:false},d);
 c.scale=d.role==='child'?.62:1;
@@ -911,7 +942,7 @@ const tag=document.createElement('div');tag.className='tag';tag.style.setPropert
 people.push(c);P[c.id]=c;regEnv();return c;}
 
 /* ---------- UI helpers ---------- */
-const IC={pause:'<path d="M8 5v14M16 5v14"/>',rotL:'<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>',rotR:'<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',cam:'<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',snd:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h7"/>',full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',zen:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16M3 21L21 3"/>',users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.3c2.6.1 4.6 1.8 5.1 4.7"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
+const IC={pause:'<path d="M8 5v14M16 5v14"/>',rotL:'<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>',rotR:'<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/>',plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',cam:'<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',snd:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h7"/>',mat:'<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',zen:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16M3 21L21 3"/>',users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.3c2.6.1 4.6 1.8 5.1 4.7"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
 meteor:'<circle cx="15.5" cy="15.5" r="4"/><path d="M3 3l9 9M7 2l6 6M2 7l6 6"/>',quake:'<path d="M2 13h4l2-6 3 11 3-14 3 10 2-3h3"/>',storm:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',rain:'<path d="M6 14a4.5 4.5 0 1 1 1.2-8.8A6 6 0 0 1 18 7.5a3.5 3.5 0 0 1 0 6.5z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',pod:'<path d="M5 10a7 7 0 0 1 14 0z"/><path d="M5 10l5 5M19 10l-5 5"/><rect x="9" y="15" width="6" height="6" rx="1"/>',beast:'<ellipse cx="10.5" cy="12" rx="6" ry="3.5"/><path d="M15.5 10.5l3-5 2.5 1M6 15l-1 5M10 15.5v4.5M14 15l1 5"/>',signal:'<path d="M12 12v9M9 21h6"/><circle cx="12" cy="10" r="2"/><path d="M7.5 5.5a6.5 6.5 0 0 0 0 9M16.5 5.5a6.5 6.5 0 0 1 0 9M4.5 2.5a11 11 0 0 0 0 15M19.5 2.5a11 11 0 0 1 0 15"/>',join:'<circle cx="10" cy="8" r="4"/><path d="M3 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
 o2:'<circle cx="9" cy="12" r="5.5"/><path d="M16 14.5a2 2 0 1 1 3.4 1.4L16 19.5h4"/>',food:'<path d="M12 21c-5 0-8-4-8-9 4 0 8 3 8 9zM12 21c5 0 8-4 8-9-4 0-8 3-8 9zM12 12V3"/>',water:'<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',power:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',morale:'<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
 lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',aurora:'<path d="M3 16c3-8 6-10 9-6s6 2 9-6"/><path d="M3 21c3-6 6-7 9-4s6 1 9-4"/>',letter:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',blueprint:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 17V9h6v8M13 12h4v5M3 9h4"/>',
@@ -922,7 +953,7 @@ function avatar(c,s){const rc=ROLE[c.role].c,rd=ROLE[c.role].d,k=c.role==='child
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 
 /* ---------- state ---------- */
-const R={o2:61,food:72,water:66,power:44,morale:58};const Rp=Object.assign({},R);
+const R={o2:61,food:72,water:66,power:44,morale:58,mat:25};const Rp=Object.assign({},R);
 let sol=214,hour=15.6,simT=0,speed=1,paused=false,replay=false,showThoughts=true,growth=.85,algae=0,stormI=0,stormT=0,rainI=0,rainT=0,quakeT=0,lastAct=0,tick=51380,tokensN=184220,callsN=1312,ckpt=4810,sideOpen=false,soundOn=false,auroraI=0,auroraT=0,festI=0,festT=0,songOn=false,songT=0,sigHeard=false;
 const DAY=180;
 const timers=[];let runTok=0,sceneTok=0;const ABORT={abort:1};
@@ -932,11 +963,11 @@ const later=(s,f)=>timers.push({at:simT+s,r:f});
 const stamp=()=>`Sol ${sol}, ${String(Math.floor(hour)).padStart(2,'0')}:${String(Math.floor(hour%1*60)).padStart(2,'0')}`;
 
 /* HUD */
-const RES=[['o2','Oxygen','#5fe0c0'],['food','Food','#9be07a'],['water','Water','#6cc4ff'],['power','Power','#ffd166'],['morale','Morale','#ff9ec0']];
+const RES=[['o2','Oxygen','#5fe0c0'],['food','Food','#9be07a'],['water','Water','#6cc4ff'],['power','Power','#ffd166'],['morale','Morale','#ff9ec0'],['mat','Materials','#d9a877']];
 const resEl={};
 for(const[k,l,c]of RES){const m=el('div','meter pan');m.style.setProperty('--c',c);m.innerHTML=`<div class="row"><em class="ico">${svg(k,15)}</em><span>${l}</span><b class="v">0%</b><b class="tr"></b></div><div class="bar"><i></i></div>`;m.title=l;$('#res').append(m);resEl[k]={m,v:m.querySelector('.v'),tr:m.querySelector('.tr'),bar:m.querySelector('.bar i')};}
 function drawHUD(){for(const[k]of RES){const v=R[k],e=resEl[k];e.v.textContent=Math.round(v)+'%';e.bar.style.width=v+'%';const d=v-Rp[k];e.tr.textContent=d>.04?'↑':d<-.04?'↓':'·';e.m.classList.toggle('low',v<30);Rp[k]=v;}
-const gens=people.some(c=>c.role==='child')?2:1;const mode=DATA.on?` · ${DATA.live?'live':DATA.static?'replay':'recording'}${DATA.timeline!=='main'?' · '+DATA.timeline:''}`:'';$('#clock').textContent=`${stamp()} · ${people.length} colonists${gens===2?' · 2 generations':''}${mode}`;}
+const gens=people.some(c=>c.role==='child')?2:1;const mode=DATA.on?` · ${DATA.live?'live':DATA.static?'replay':'recording'}${DATA.timeline!=='main'?' · '+DATA.timeline:''}`:'';const earth=DATA.on&&DATA.world&&DATA.world.earth?` · Earth trust ${Math.round(DATA.world.earth.standing)}`:'';$('#clock').textContent=`${stamp()} · ${people.filter(c=>!c.away).length} colonists${gens===2?' · 2 generations':''}${earth}${mode}`;}
 // speed
 const speedBtns=[];
 for(const[v,lab]of[[0,'pause'],[1,'1×'],[2,'2×'],[4,'4×']]){const b=el('button','ib');b.setAttribute('aria-pressed',v===1);b.setAttribute('aria-label',v?`Speed ${v}×`:'Pause');if(v)b.textContent=lab;else b.innerHTML=svg('pause',18);b.onclick=()=>{if(v===0){paused=true;}else{paused=false;speed=v;}speedBtns.forEach(x=>x.b.setAttribute('aria-pressed',x.v===(paused?0:speed)));};$('#speed').append(b);speedBtns.push({b,v});}
@@ -970,7 +1001,7 @@ $('#gwide').onclick=()=>{const on=!$('#app').classList.contains('widebox');$('#a
 
 // roster
 function drawRoster(){const w=$('#who');w.innerHTML='';for(const c of people){const b=el('button','who');b.style.setProperty('--rc',ROLE[c.role].c);b.innerHTML=`${avatar(c,40)}<div><div class="n"></div><div class="r"></div><div class="s"></div><div class="life"><i></i></div></div>`;b.querySelector('.n').textContent=c.first;b.querySelector('.r').textContent=`${ROLE[c.role].l} · ${c.age}`;b.querySelector('.life i').style.width=Math.min(100,c.age/c.span*100)+'%';c.sEl=b.querySelector('.s');b.setAttribute('aria-label',`${c.name}, ${ROLE[c.role].l}, age ${c.age}. Open profile.`);b.onclick=()=>openProfile(c);w.append(b);}}
-function drawStatus(){for(const c of people)if(c.sEl)c.sEl.textContent=c.status;}
+function drawStatus(){for(const c of people)if(c.sEl)c.sEl.textContent=c.away?c.awayText:c.ill?(c.ill==='fever'?'Ill with fever':'Injured')+' · '+c.status:c.status;}
 
 // feed
 const feed=$('#feed');
@@ -1047,6 +1078,9 @@ case 'repair_assigned':txt=`repair ${ev.building} → assigned`;break;
 case 'discovery':txt=`research → discovery: ${ev.title}`;break;
 case 'trust_changed':txt=`feel: trust in ${nm(ev.target)} ${ev.delta>0?'+':''}${Math.round(ev.delta*100)} (${clip(ev.reason,60)})`;break;
 case 'intent_rejected':ok=false;txt='refused by the engine: '+ev.reason;break;
+case 'treated':txt=`treat ${nm(ev.patient)} → recovering`;break;
+case 'reconciled':txt=`reconcile with ${nm(ev.b)} → trust up on both sides`;break;
+case 'expedition_left':{if(!GX.council){GX.council=tcard('cn','act → council','Council tally');}GX.council.append(el('p','vrd ok',e.text));return;}
 case 'proposal_resolved':case 'child_born':{if(!GX.council){GX.council=tcard('cn','act → council','Council tally');}GX.council.append(el('p','vrd ok',e.type==='child_born'?`A child is born: ${e.text}`:`${e.title||e.proposal}: ${e.text}${e.approved?', effect applied':''}`));return;}
 default:return;}
 let d=GX.cards[e.actor];if(!d){d=tcard('call','act',' '+nm(e.actor),P[e.actor]);d.append(el('div','vrds'));GX.cards[e.actor]=d;}
@@ -1056,12 +1090,12 @@ const calm=ev.calm_hours==null?'a long quiet':`${Math.round(ev.calm_hours)} quie
 d.append(el('p',null,`After ${calm}, the odds this hour were ${Math.round((ev.odds||0)*100)}%. Comfort ${Math.round((ev.comfort||0)*100)}% set the mood to "${ev.mood}". The seeded dice came up under the odds.`));
 d.append(el('p','vrd ok',e.text));}
 function advCard(e){if(!GX.adv){GX.adv=tcard('adv','advance','Physics');GX.adv.append(el('p','k',`${e.event&&e.event.hours||1} in-game hour of resource flows, repairs and aging. The next turn starts from this state.`));}}
-const PLANET_T=new Set(['meteor_shower','quake','weather','breakdown','resource_shift','earth_message','creature_arrived','artifact_found','colonist_joined']);
-const ACT_T=new Set(['spoke','proposal_made','vote_cast','proposal_resolved','repair_assigned','discovery','trust_changed','intent_rejected','child_born']);
-const ADV_T=new Set(['time_passed','sol_started','building_repaired','structure_completed','resource_alarm','colonist_died','came_of_age']);
+const PLANET_T=new Set(['meteor_shower','quake','weather','breakdown','resource_shift','earth_message','creature_arrived','artifact_found','colonist_joined','fell_ill']);
+const ACT_T=new Set(['spoke','proposal_made','vote_cast','proposal_resolved','repair_assigned','discovery','trust_changed','intent_rejected','child_born','treated','reconciled','expedition_left']);
+const ADV_T=new Set(['time_passed','sol_started','building_repaired','structure_completed','resource_alarm','colonist_died','came_of_age','expedition_returned','quarrel','earth_standing']);
 function gplay(e){const t=e.type;
 if(t==='woke'){turnNew(e);glow('chronicle');glow('perceive',['e-start','e-loop']);setTimeout(()=>glow((e.awake||[]).length?'think':'planet',[(e.awake||[]).length?'e-pt':'e-skip']),350);return;}
-if(GX.ended&&t!=='time_passed')turnNew(null);
+if(GX.ended&&t!=='time_passed'&&!ADV_T.has(t))turnNew(null);
 if(t==='thought'){glow('think',['e-pt','d-tr']);glow('router');if(e.recalled&&e.recalled.length)glow('memory',['d-tm']);slotOn(e.actor);callCard(e);}
 else if(t==='reflected'){glow('remember',['e-ar','d-rm']);glow('memory');const d=GX.cards[e.actor];if(d)d.append(el('p','k','Reflection written to memory: '+clip(e.text,120)));}
 else if(ACT_T.has(t)){glow('act',['e-ta','d-ac']);glow('chronicle');gverdict(e);}
@@ -1099,7 +1133,7 @@ function openProfile(c){if(DATA.on&&!c._fresh){dataProfile(c);return;}c._fresh=f
 const hd=el('div','phd');hd.innerHTML=avatar(c,64);const tx=el('div');tx.append(el('h3',null,c.name),el('p',null,`${ROLE[c.role].l} · age ${c.age} of about ${c.span}`));const x=el('button','ib');x.innerHTML=svg('x',20);x.setAttribute('aria-label','Close profile');x.onclick=()=>{prof.hidden=true;selected=null;};hd.append(tx,x);prof.append(hd);
 prof.append(el('p','bio',c.bio));
 const ch=el('div','chips');for(const t of[`${c.model} model`,`memory k=${c.k}`,c.role==='elder'?'memory decaying':c.role==='child'?'learning fast':'prime of life',`status: ${c.status.toLowerCase()}`])ch.append(el('span','chip',t));prof.append(ch);
-prof.append(el('h3','gh','Personality genome'));const tr=el('div','trs');c.traits.forEach((v,i)=>{const d=el('div');const b=el('div','bar');const ii=el('i');ii.style.width=Math.round(v*100)+'%';ii.style.setProperty('--c',ROLE[c.role].c);b.append(ii);d.append(el('span',null,TRAITS[i]),b,el('span',null,Math.round(v*100)));tr.append(d);});prof.append(tr);
+prof.append(el('h3','gh','Personality genome'));const tr=el('div','trs');c.traits.forEach((v,i)=>{const d=el('div');const b=el('div','bar');const ii=el('i');ii.style.width=Math.round(v*100)+'%';ii.style.setProperty('--c',ROLE[c.role].c);b.append(ii);d.append(el('span',null,TRAITS[i]),b,el('span',null,Math.round(v*100)));tr.append(d);});if(c.stress!=null){const d=el('div');const b=el('div','bar');const ii=el('i');ii.style.width=Math.round(c.stress*100)+'%';ii.style.setProperty('--c',c.stress>=.75?'#ff6b5b':c.stress>=.5?'#ffd166':'#7ddc84');b.append(ii);d.append(el('span',null,'Stress now'),b,el('span',null,Math.round(c.stress*100)));tr.append(d);}prof.append(tr);
 const rel=REL[c.id];if(rel){prof.append(el('h3','gh','Trust'));const rr=el('div','trs');for(const id in rel){if(!P[id])continue;const d=el('div');const b=el('div','bar');const ii=el('i');ii.style.width=Math.round(rel[id]*100)+'%';b.append(ii);d.append(el('span',null,P[id].first),b,el('span',null,Math.round(rel[id]*100)));rr.append(d);}prof.append(rr);}
 const mem=MEM[c.id]||[];if(mem.length){prof.append(el('h3','gh',DATA.on?'Recent memories (from the chronicle)':'Memories (most important first)'));const ul=el('ul','ml');for(const[s,t]of mem.slice().sort((a,b)=>b[2]-a[2])){const li=el('li');li.append(el('span',null,'Sol '+s),el('div',null,t));ul.append(li);}prof.append(ul);}
 const lin=[];if(c.parents.length)lin.push('Child of '+c.parents.map(id=>P[id]?P[id].first:id).join(' and '));if(c.children.length)lin.push('Parent of '+c.children.map(id=>P[id].first).join(', '));if(lin.length){prof.append(el('h3','gh','Lineage'),el('p','bio',lin.join('. ')+'.'));}
@@ -1138,7 +1172,7 @@ function faceTo(c,p){c.face=Math.atan2(p.x-c.pos.x,p.z-c.pos.z);}
 const isNight=()=>hour>=22.6||hour<5.3;
 function nearestDome(c){return[B.domeA,B.domeB].sort((a,b)=>a.door.distanceTo(c.pos)-b.door.distanceTo(c.pos))[0];}
 async function flee(c,dur){c.busy=true;c.shelter=true;c.shelterUntil=simT+(dur||20);c.working=false;if(c.inside){c.status='Sheltering in '+B[c.inside].name;return;}c.status='Running for shelter';const d=nearestDome(c);await walkTo(c,d.door,true);if(c.busy){enter(c,d.id);c.status='Sheltering in '+d.name;}}
-function release(list){for(const c of list){c.busy=false;c.run=false;c.working=false;c.waitT=rnd(.5,3);}}
+function release(list){for(const c of list){if(c.away)continue;c.busy=false;c.run=false;c.working=false;c.waitT=rnd(.5,3);}}
 async function gather(list,run){focus(new T.Vector3(0,0,0),1.3);const n=list.length;await Promise.all(list.map((c,i)=>{c.busy=true;c.working=false;c.status='In council';c.shelter=false;return walkTo(c,seat(i,n),run).then(()=>faceTo(c,new T.Vector3(0,0,0)));}));}
 function alive(){return people.slice();}
 function focus(p,z){if(!director)return;camS.goal.set(p.x,0,p.z);if(z)camS.zoomTo=z;}
@@ -1245,7 +1279,7 @@ await say(teo,'Dust, little one. The same dust your grandmother breathed. Welcom
 release([kai,mira,nova]);narrate(`Sol ${sol}: Nova Moreno-Sol was born, the colony's first second-generation agent.`);}
 
 /* interventions */
-function shelterAll(dur){for(const c of people)flee(c,dur);sys('Reflex','Colonists ran for the domes before any model was called. Instinct is code; deliberation is LLM.','#5fe0c0');}
+function shelterAll(dur){for(const c of people)if(!c.away)flee(c,dur);sys('Reflex','Colonists ran for the domes before any model was called. Instinct is code; deliberation is LLM.','#5fe0c0');}
 async function emergeAll(){for(const c of people){c.shelter=false;if(c.inside)exitB(c);}release(people);}
 function actMeteor(){banner('Meteor shower','Impacts expected near the solar array');logEvent('MeteorShower',{count:7});mark('Meteor shower','#ff6b5b');shelterAll();focus(B.solar.pos,1.05);
 const tg=[B.solar.pos.clone().add(new T.Vector3(1,0,.6)),B.solar.pos.clone().add(new T.Vector3(-2,0,-.5)),B.domeB.pos.clone().add(B.domeB.dir.clone().multiplyScalar(3.6)),new T.Vector3(rnd(-20,-12),0,rnd(8,14)),new T.Vector3(rnd(14,20),0,rnd(-2,4)),new T.Vector3(rnd(-6,6),0,rnd(-24,-20)),new T.Vector3(rnd(-24,-18),0,rnd(-20,-14))];
@@ -1558,7 +1592,7 @@ if(B.o2.health>60&&Math.random()<dt*5){const v=any(B.o2.vents);const w=v.clone()
 B.lab.ring.position.y=1.1+Math.sin(t*2)*.3;B.lab.ring.rotation.z+=dt*2;B.lab.scope.rotation.y+=dt*.15;
 B.drill.piston.position.y=B.drill.health>50?1.5+Math.sin(t*3)*.6:B.drill.piston.position.y;
 for(const r of rotors)r.rotation.z+=dt*(1.2+stormI*7);
-{const w=B.workshop;if(w.constructing){w.g.scale.y=Math.max(.04,w.health/100);w.scaff.scale.y=1/w.g.scale.y;}}
+for(const w of Object.values(B))if(w.constructing){w.g.scale.y=Math.max(.04,w.health/100);w.scaff.scale.y=1/w.g.scale.y;}
 for(const f of fans)f.g.rotation.y+=dt*f.s*(1+stormI*2);
 {const wd=.6+stormI*2.5;for(const s of socks){s.rotation.y=Math.sin(t*.37)*.5+Math.sin(t*1.9)*.08*wd;s.rotation.z=-.9*(1-Math.min(1,wd))+Math.sin(t*5)*.05;}
 const a=flag.m.geometry.attributes.position.array,b0=flag.base;for(let i=0;i<a.length;i+=3){const x=b0[i];a[i+2]=Math.sin(x*5-t*(5+stormI*6)+b0[i+1]*2)*.09*x*(1+stormI)+x*x*.04;}flag.m.geometry.attributes.position.needsUpdate=true;flag.m.geometry.computeVertexNormals();}
@@ -1774,19 +1808,29 @@ ring(at.x,at.z,ROLE[role].c,5);DATA.changed=true;}
 if(Math.round(sc.age)!==c.age)DATA.changed=true;
 c.age=Math.round(sc.age);c.span=sc.lifespan;c.k=memK(sc);c.model=sc.age<16?'Small':'Large';c.parents=sc.parents||[];c.children=sc.children||[];c.traits=traitsArr(sc.traits);c.bio=sc.bio||c.bio;REL[c.id]=sc.trust||{};
 if(!sc.alive)killColonist(c);return c;}
+const PLACE={ice_fields:'the ice fields',old_lander:'the old lander',north_ridge:'the north ridge'};
+const AWAY_DEG={ice_fields:150,old_lander:50,north_ridge:290,exiled:230};
+function awayPoint(c,away){const xs=DATA.world&&DATA.world.expeditions||{},x=xs[away];const k=away==='exiled'?'exiled':x?x.destination:(c.awayKey||'old_lander');c.awayKey=k;const a=(AWAY_DEG[k]||0)*Math.PI/180;return new T.Vector3(Math.cos(a)*36,0,Math.sin(a)*36);}
+function hideAway(c){c.group.visible=false;c.tag.style.display='none';if(c.bub){c.bub.el.remove();c.bub=null;}c.path=[];}
+function syncAway(c,away,snap){if(away===(c.away||null))return;
+if(away){const out=awayPoint(c,away);c.away=away;c.busy=true;c.working=false;if(c.job){c.job.repairing=null;c.job=null;}c.awayText=away==='exiled'?'In exile':'Out on an expedition to '+(PLACE[c.awayKey]||'the wastes');
+if(c.inside)exitB(c);if(snap){c.pos.copy(out);hideAway(c);return;}c.status=c.awayText;walkTo(c,out).then(()=>{if(c.away)hideAway(c);});return;}
+const back=awayPoint(c,c.away);c.away=null;c.awayText='';c.pos.copy(back);c.group.visible=true;c.tag.style.display='';c.busy=false;c.waitT=snap?0:.5;}
 function killColonist(c){if(!people.includes(c))return;scene.remove(c.group);c.tag.remove();if(c.bub){c.bub.el.remove();c.bub=null;}people.splice(people.indexOf(c),1);
 for(const b of Object.values(B))if(b.repairing===c)b.repairing=null;if(pet.owner===c)pet.owner=null;DATA.changed=true;}
-function showWorkshop(done){const w=B.workshop;w.unbuilt=false;w.g.visible=true;if(done){w.constructing=false;w.g.scale.y=1;w.scaff.scale.y=1;w.health=100;}else if(!w.constructing){w.constructing=true;w.g.scale.y=.04;w.health=Math.max(w.health,4);}}
+function showBuild(id,done){const w=B[id];if(!w)return;w.unbuilt=false;w.g.visible=true;if(done){w.constructing=false;w.g.scale.y=1;w.scaff.scale.y=1;w.health=100;}else if(!w.constructing){w.constructing=true;w.g.scale.y=.04;w.health=Math.max(w.health,4);}}
+function showWorkshop(done){showBuild('workshop',done);}
 const drillSide=()=>{const d=B.drill;return d.pos.clone().add(new T.Vector3(-d.dir.z,0,d.dir.x).multiplyScalar(3.2));};
 function applyState(w,snap){const D=DATA;D.world=w;D.head=Math.max(D.head,w.head||0);D.maxSol=Math.max(D.maxSol||0,w.sol);
-const r=w.resources;D.R={o2:r.oxygen,food:r.food,water:r.water,power:r.power,morale:r.morale};if(snap)Object.assign(R,D.R);
+const r=w.resources;D.R={o2:r.oxygen,food:r.food,water:r.water,power:r.power,morale:r.morale,mat:r.materials==null?25:r.materials};if(snap)Object.assign(R,D.R);
 for(const sb of Object.values(w.buildings)){const b=B[sb.id];if(!b)continue;
-if(sb.id==='workshop'){if(sb.built&&(b.unbuilt||b.constructing))showWorkshop(true);else if(!sb.built&&sb.repairing_by&&b.unbuilt)showWorkshop(false);}
+if(b.plot){if(sb.built&&(b.unbuilt||b.constructing))showBuild(sb.id,true);else if(!sb.built&&sb.repairing_by&&b.unbuilt)showBuild(sb.id,false);}
 if(!b.unbuilt)b.health=sb.built?sb.health:Math.max(4,sb.health);
 const wk=sb.repairing_by?P[sb.repairing_by]:null;
 if(wk&&people.includes(wk)&&b.repairing!==wk){b.repairing=null;assignRepair(b,wk);}
 if(!sb.repairing_by&&b.repairing&&b.health>=99.5)finishRepair(b,b.repairing);}
 for(const sc of Object.values(w.colonists))ensureColonist(sc);
+for(const sc of Object.values(w.colonists)){const c=P[sc.id];if(!c||!people.includes(c))continue;const ws=w.seq||0;c.stress=sc.stress;if(snap){c.awaySeq=ws;c.illSeq=ws;}if(ws>=(c.awaySeq||0))syncAway(c,sc.away||null,snap);if(ws>=(c.illSeq||0)){c.ill=sc.ill||null;c.tag.classList.toggle('ill',!!sc.ill);}}
 if(w.discoveries.includes('algae'))algae=1;
 if(w.discoveries.includes('artifact')&&!artifact.on)makeArtifact(drillSide());
 const pets=Object.entries(w.pets||{});
@@ -1794,13 +1838,14 @@ if((pets.length||(w.strays||[]).length)&&!pet.on){makePet();const o=pets.length?
 if(pets.length&&pet.on){pet.owner=P[pets[0][1]]||null;if(pet.owner)pet.goal=null;}
 if(snap){const wx=w.weather,hs=DAY/24;stormT=wx.dust_storm_hours*hs;rainT=wx.rain_hours*hs;auroraT=wx.aurora_hours*hs;}
 if(D.changed){D.changed=false;drawRoster();drawAgents();}}
-function gatherCouncil(){const D=DATA;if(D.gathered)return;D.gathered=true;const list=people.filter(c=>c.role!=='child'&&!c.shelter);
+function gatherCouncil(){const D=DATA;if(D.gathered)return;D.gathered=true;const list=people.filter(c=>c.role!=='child'&&!c.shelter&&!c.away);
 list.forEach((c,i)=>{if(c.inside)exitB(c);c.busy=true;c.working=false;c.status='In council';walkTo(c,seat(i,list.length)).then(()=>faceTo(c,new T.Vector3()));});focus(new T.Vector3(),1.3);
 later(90,()=>{if(DATA.gathered&&!DATA.open.size)releaseCouncil();});}
 function releaseCouncil(){if(!DATA.gathered)return;DATA.gathered=false;release(people.filter(c=>!c.shelter));}
-function effectLabel(e){const nm=id=>P[id]?P[id].first:id;return({repair:'Repair '+(B[e.building]?B[e.building].name:e.building)+(e.worker?' · '+nm(e.worker)+' does the work':''),ration:'Water ration to '+Math.round(e.water*100)+'%',lights:'Essential lights only',build:'Build the '+e.building,law:e.text,child:'A child for '+(e.parents||[]).map(nm).join(' and '),adopt:'Adopt '+e.pet,earth_reply:'Answer Earth',none:'No mechanical effect'})[e.kind]||e.kind;}
-function applyEffectVisual(e){if(e.kind==='adopt'&&pet.on){pet.owner=P[e.owner]||null;pet.goal=null;}
-else if(e.kind==='build'&&B[e.building]===B.workshop)showWorkshop(false);
+function effectLabel(e){const nm=id=>P[id]?P[id].first:id;return({repair:'Repair '+(B[e.building]?B[e.building].name:e.building)+(e.worker?' · '+nm(e.worker)+' does the work':''),ration:'Water ration to '+Math.round(e.water*100)+'%',lights:'Essential lights only',build:'Build the '+e.building,law:e.text,child:'A child for '+(e.parents||[]).map(nm).join(' and '),adopt:'Adopt '+e.pet,earth_reply:'Answer Earth',expedition:'Expedition to '+(PLACE[e.destination]||e.destination)+' · '+(e.members||[]).map(nm).join(', '),rule:(e.on===false?'End ':'Start ')+String(e.rule||'').replace('_',' '),exile:'Exile '+nm(e.colonist),pardon:'Pardon '+nm(e.colonist),none:'No mechanical effect'})[e.kind]||e.kind;}
+function applyEffectVisual(e,seq){if(e.kind==='adopt'&&pet.on){pet.owner=P[e.owner]||null;pet.goal=null;}
+else if(e.kind==='exile'||e.kind==='pardon'){const c=P[e.colonist];if(c&&people.includes(c)){c.awaySeq=seq||0;syncAway(c,e.kind==='exile'?'exiled':null,false);banner(e.kind==='exile'?'Exiled':'Pardoned',c.first+(e.kind==='exile'?' must leave the colony':' may come home'));}}
+else if(e.kind==='build'&&B[e.building]&&B[e.building].plot)showBuild(e.building,false);
 else if(e.kind==='law')law(e.text);}
 function startFestival(){festT=34;banner('Festival','Lights, music and a night off');for(const c of people){if(c.inside)exitB(c);c.dance=true;}songOn=true;
 for(let i=0;i<12;i++)later(1+i*1.4,()=>{const a=rnd(0,6.283),r=rnd(5,9);firework(Math.cos(a)*r,Math.sin(a)*r);});
@@ -1812,7 +1857,7 @@ function addMark(s,text,color){if(MARKS.some(m=>m[0]===s&&m[1]===text))return;MA
 function milestoneText(m){const e=m.event||{};switch(m.type){case 'weather':return{dust_storm:'Dust storm',rain:'Rain',aurora:'Aurora'}[e.kind]||'Weather';
 case 'colonist_died':return(P[e.colonist]?P[e.colonist].first:e.colonist)+' dies';case 'child_born':return(e.child&&e.child.short)+' is born';
 case 'colonist_joined':return(e.colonist&&e.colonist.short)+' arrives';case 'discovery':return e.title||'Discovery';case 'earth_message':return'Message from Earth';
-case 'proposal_resolved':return'Council vote '+(e.approved?'passes':'fails');case 'breakdown':return'Breakdown';case 'structure_completed':return'Workshop built';default:return m.type.replace(/_/g,' ');}}
+case 'proposal_resolved':return'Council vote '+(e.approved?'passes':'fails');case 'breakdown':return'Breakdown';case 'expedition_left':return'Expedition leaves';case 'expedition_returned':return'Expedition returns';case 'quarrel':return'Quarrel';case 'structure_completed':return'Workshop built';default:return m.type.replace(/_/g,' ');}}
 async function loadMilestones(){try{const ms=await api('/api/milestones?'+qstr({timeline:DATA.timeline}));
 for(const m of ms){const c=m.type==='colonist_died'?MARK_COLORS.death:m.type==='child_born'?MARK_COLORS.birth:m.type==='discovery'?MARK_COLORS.discovery:m.type==='earth_message'?MARK_COLORS.earth:MARK_COLORS.system;addMark(m.sol,milestoneText(m),c);}drawMarks();}catch(e){}}
 const STAGES={thought:['route','recall','think','act'],reflected:['recall','remember'],spoke:['think','act'],proposal_made:['council'],proposal_resolved:['resolve','remember'],discovery:['resolve','remember'],intent_rejected:['resolve'],planet_stirred:['planet']};
@@ -1829,7 +1874,7 @@ case 'proposal_made':{const p=ev.proposal;const by=who(p.by)||{first:p.by,id:p.b
 case 'proposal_resolved':{const a=D.cards[e.proposal],p=D.props[e.proposal];
 if(a){const v=a.querySelector('.votes');for(const[id,yes]of Object.entries(e.votes||{})){const vc=P[id];if(!vc)continue;const s=el('span','vote '+(yes?'y':'n'));s.innerHTML=avatar(vc,20);s.append(document.createTextNode((yes?'Yes':'No')+', '+vc.first));v.append(s);if(people.includes(vc))bubble(vc,yes?'Yes.':'No.','say',1.6);}verdict(a,e.approved,e.text);}
 else{card('',e.approved?'Approved':'Rejected',e.title||'A proposal',e.text);chime(e.approved);}
-if(e.approved&&p)applyEffectVisual(p.effect);addMark(e.sol,'Vote: '+(e.title||'').slice(0,30),e.approved?MARK_COLORS.verdict:MARK_COLORS.death);
+if(e.approved&&p)applyEffectVisual(p.effect,e.seq);addMark(e.sol,'Vote: '+(e.title||'').slice(0,30),e.approved?MARK_COLORS.verdict:MARK_COLORS.death);
 D.open.delete(e.proposal);if(!D.open.size)later(2,()=>{if(!DATA.open.size)releaseCouncil();});D.needSync=true;break;}
 case 'discovery':discover(c||{first:e.actor,id:e.actor},e.text,e.detail||'');if(ev.key==='algae')algae=1;if(c)focus(c.pos,1.6);addMark(e.sol,e.text,MARK_COLORS.discovery);break;
 case 'artifact_found':if(!artifact.on)makeArtifact(drillSide());quakeT=Math.max(quakeT,1);banner('Something under the drill','The bit hit a crystal lattice');focus(artifact.pos,1.6);addMark(e.sol,'Artifact unearthed','#b48cff');break;
@@ -1854,6 +1899,15 @@ case 'intent_rejected':sys('Engine',e.text,'#ff6b5b');break;
 case 'resource_alarm':toast('Warning',' '+e.text);sys('Alarm',e.text,'#ff6b5b');break;
 case 'sol_started':toast('New sol',' '+e.text);break;
 case 'woke':case 'time_passed':break;
+case 'expedition_left':{const x=ev.expedition||{};banner('Expedition',`${(x.members||[]).map(nm).join(' and ')} head for ${PLACE[x.destination]||x.destination}`);sys('Expedition',e.text,'#9fb4ff');addMark(e.sol,'Expedition leaves','#9fb4ff');
+for(const m of x.members||[]){const c=P[m];if(c&&people.includes(c)){if(D.world&&D.world.expeditions)D.world.expeditions[x.id]=x;c.awaySeq=e.seq;syncAway(c,x.id,false);}}D.needSync=true;break;}
+case 'expedition_returned':{const x=ev.expedition||{};banner('Expedition back',clip(e.text,96));sys('Expedition',e.text,'#9fb4ff');addMark(e.sol,'Expedition returns','#9fb4ff');
+for(const m of x.members||[]){const c=P[m];if(c&&people.includes(c)){c.awaySeq=e.seq;syncAway(c,null,false);}}if(x.outcome&&x.outcome.find)toast('Found',' '+clip(e.text.split('found something: ')[1]||'',70));D.needSync=true;break;}
+case 'fell_ill':{const c=who(e.actor);sys('Health',e.text,'#ff6b5b');if(c){c.illSeq=e.seq;c.ill=ev.kind;c.tag.classList.add('ill');if(!c.inside)bubble(c,'I do not feel well…','say',2.4);}D.needSync=true;break;}
+case 'treated':{const pt=who(e.to);sys('Health',e.text,'#7ddc84');if(pt){pt.illSeq=e.seq;pt.ill=null;pt.tag.classList.remove('ill');if(!pt.inside)bubble(pt,'Thank you.','say',1.8);}D.needSync=true;break;}
+case 'quarrel':{const a=who(e.actor),b=who(e.to);sys('Quarrel',e.text,'#ff6b5b');if(a&&b&&!a.inside&&!b.inside){faceTo(a,b.pos);faceTo(b,a.pos);bubble(a,'!!','say',1.6);later(.6,()=>bubble(b,'?!','say',1.6));}addMark(e.sol,'Quarrel','#ff6b5b');break;}
+case 'reconciled':sys('Trust',e.text,'#7ddc84');break;
+case 'earth_standing':sys('Mission control',e.text,'#6cc4ff');toast('Earth',' '+clip(e.text,90));D.needSync=true;break;
 case 'vote_cast':sys('Vote',e.text,ev.yes?'#7ddc84':'#ff6b5b');break;
 default:if(e.text)sys('',e.text);}
 drawStats();}
