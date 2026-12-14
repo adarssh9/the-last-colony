@@ -2,6 +2,10 @@
 
 colony run --sols 2 --offline        record two sols on instinct (no keys)
 colony run --sols 1                  record with language models (.env keys)
+colony season --sols 1               record a season into the ledger (what CI runs)
+colony season --rewind-to-sol 216    go back to Sol 216 and let history go another way
+colony season --restart              found a new era; old timelines stay playable
+colony export --out site             static replay: site/index.html and site/replay.html
 colony intervene meteor_shower       drop meteors on the live timeline
 colony intervene whisper --to mira --text "Kai is skimming power"
 colony replay --sol 215              show the colony as it was on Sol 215
@@ -15,12 +19,13 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from .config import get_settings
 from .engine import interventions as iv
 from .engine.chronicle import Chronicle
 from .narrate import line, plain
-from .season import choose_mind, open_season
+from .season import choose_mind, open_season, record_season, summary_markdown
 
 DEFAULT_DB = "runs/colony.db"
 
@@ -76,8 +81,74 @@ def cmd_keys(args) -> None:
         print(f"  {'ok  ' if r['ok'] else 'FAIL'} {r['key']}: {r['detail']}")
 
 
+def _timeline(args):
+    chron = Chronicle(args.db)
+    return chron.timeline(args.timeline or chron.current)
+
+
+def cmd_season(args) -> None:
+    mind = choose_mind(args.offline)
+    chron = Chronicle(args.db)
+    if args.timeline:
+        chron.set_current(args.timeline)
+    action = "continue"
+    if args.restart:
+        action = "restart"
+    elif args.rewind_to_sol is not None:
+        action = "rewind"
+    print(f"Season: {action}, {args.sols} sol(s) with {mind.name}.", flush=True)
+
+    def show(season, stored) -> None:
+        if not args.quiet:
+            _print(season, stored)
+
+    try:
+        result = record_season(
+            args.db,
+            args.sols,
+            mind,
+            action=action,
+            rewind_to_sol=args.rewind_to_sol,
+            seed=args.seed,
+            note=args.note or "",
+            max_minutes=args.max_minutes,
+            hours_per_turn=args.hours_per_turn,
+            on_event=show,
+            chronicle=chron,
+        )
+    finally:
+        _key_report(mind)
+    report = summary_markdown(result, args.run_url)
+    if args.summary:
+        Path(args.summary).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.summary).write_text(report, encoding="utf-8")
+    chron.close()
+    print(
+        f"\nSeason {result.id} on '{result.timeline}': {result.stats['from']} -> "
+        f"{result.stats['to']}, {result.stats['events']} events"
+        f"{'' if result.finished else ' (stopped at the time limit)'}."
+    )
+
+
+def cmd_export(args) -> None:
+    from .replay import build, write_site
+
+    chron = Chronicle(args.db)
+    if not chron.timelines():
+        sys.exit(f"Nothing recorded in {args.db} yet. Run `colony season` first.")
+    bundle = build(chron, args.timeline)
+    paths = write_site(bundle, args.out)
+    m = bundle["manifest"]
+    single = Path(args.out) / "replay.html"
+    print(
+        f"Replay of '{m['timeline']}' up to {m['head']['stamp']} "
+        f"({len(m['sols'])} sols, {len(m['seasons'])} seasons): {len(paths)} files in {args.out}"
+    )
+    print(f"  {single} plays from disk ({single.stat().st_size / 1e6:.1f} MB)")
+
+
 def cmd_intervene(args) -> None:
-    tl = Chronicle(args.db).timeline(args.timeline)
+    tl = _timeline(args)
     world = tl.head
     if args.kind == "whisper":
         event = iv.whisper(world, args.to, args.text or "")
@@ -95,7 +166,7 @@ def cmd_intervene(args) -> None:
 
 
 def cmd_replay(args) -> None:
-    tl = Chronicle(args.db).timeline(args.timeline)
+    tl = _timeline(args)
     w = tl.state_at_sol(args.sol)
     print(f"{w.stamp} (event {w.seq}) | rebuilt from history, no model calls")
     r = w.resources
@@ -111,16 +182,25 @@ def cmd_replay(args) -> None:
 
 def cmd_fork(args) -> None:
     chron = Chronicle(args.db)
-    src = chron.timeline(args.timeline)
+    src = chron.timeline(args.timeline or chron.current)
     seq = args.at if args.at is not None else src.state_at_sol(args.sol).seq
-    alt = chron.fork(args.timeline, seq, args.name)
-    print(f"Forked '{args.name}' from '{args.timeline}' at event {seq} ({alt.head.stamp}).")
+    alt = chron.fork(src.name, seq, args.name)
+    print(f"Forked '{args.name}' from '{src.name}' at event {seq} ({alt.head.stamp}).")
 
 
 def cmd_timelines(args) -> None:
-    for t in Chronicle(args.db).timelines():
+    chron = Chronicle(args.db)
+    current = chron.current
+    for t in chron.timelines():
         origin = f" from {t['parent']} @ {t['fork_seq']}" if t["parent"] else ""
-        print(f"{t['name']}{origin}")
+        mark = "*" if t["name"] == current else " "
+        print(f"{mark} {t['name']}{origin}")
+    for s in chron.seasons():
+        st = s["stats"]
+        print(
+            f"  season {s['id']}: {s['timeline']} {s['start_stamp']} -> {s['end_stamp'] or '?'} "
+            f"({s['mind']}, {st.get('events', 0)} events)"
+        )
 
 
 def cmd_serve(args) -> None:
@@ -132,12 +212,10 @@ def cmd_serve(args) -> None:
     live = None
     if args.live:
         mind = choose_mind(args.offline)
-        live = LiveColony(args.db, args.timeline, mind=mind, turn_seconds=args.turn_seconds)
+        name = args.timeline or Chronicle(args.db).current
+        live = LiveColony(args.db, name, mind=mind, turn_seconds=args.turn_seconds)
         live.start()
-        print(
-            f"Colony is live on '{args.timeline}' with {mind.name}, "
-            f"a turn every {args.turn_seconds}s."
-        )
+        print(f"Colony is live on '{name}' with {mind.name}, a turn every {args.turn_seconds}s.")
     app = create_app(args.db, allow_interventions=not args.read_only, live=live)
     try:
         uvicorn.run(app, host=args.host, port=args.port)
@@ -149,7 +227,7 @@ def cmd_serve(args) -> None:
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="colony", description="The Last Colony")
     p.add_argument("--db", default=DEFAULT_DB)
-    p.add_argument("--timeline", default="main")
+    p.add_argument("--timeline", help="default: the current timeline")
     sub = p.add_subparsers(dest="command", required=True)
 
     run = sub.add_parser("run", help="record sols")
@@ -157,6 +235,25 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--offline", action="store_true", help="instinct only, no API keys")
     run.add_argument("--hours-per-turn", type=float, default=1.0)
     run.set_defaults(fn=cmd_run)
+
+    sea = sub.add_parser("season", help="record a season into the ledger")
+    sea.add_argument("--sols", type=float, default=1.0)
+    sea.add_argument("--offline", action="store_true", help="instinct only, no API keys")
+    how = sea.add_mutually_exclusive_group()
+    how.add_argument("--restart", action="store_true", help="found a new era")
+    how.add_argument("--rewind-to-sol", type=int, help="fork from the start of this sol")
+    sea.add_argument("--seed", type=int, help="with --restart: the new world's seed")
+    sea.add_argument("--note", help="a line kept in the season ledger")
+    sea.add_argument("--max-minutes", type=float, help="stop cleanly after this long")
+    sea.add_argument("--hours-per-turn", type=float, default=1.0)
+    sea.add_argument("--summary", help="write a markdown report here")
+    sea.add_argument("--run-url", help="link to the CI run, for the report")
+    sea.add_argument("--quiet", action="store_true", help="do not print every event")
+    sea.set_defaults(fn=cmd_season)
+
+    exp = sub.add_parser("export", help="write a static replay site")
+    exp.add_argument("--out", default="site")
+    exp.set_defaults(fn=cmd_export)
 
     act = sub.add_parser("intervene", help="nudge the world")
     act.add_argument("kind", help=", ".join([*iv.CATALOG, "whisper", "letter", "settler"]))

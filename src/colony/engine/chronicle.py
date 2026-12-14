@@ -3,6 +3,9 @@
 Each timeline is a sequence of events. A fork shares its parent's history up to
 the fork point and continues on its own, like a git branch. Any moment can be
 rebuilt by loading the nearest snapshot and folding the remaining events.
+
+The chronicle also remembers which timeline is current (the one seasons
+continue) and keeps a ledger of seasons: who recorded what, and when.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ import sqlite3
 import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .events import Event, EventAdapter, apply
@@ -41,7 +45,40 @@ CREATE TABLE IF NOT EXISTS snapshots (
     data TEXT NOT NULL,
     PRIMARY KEY (timeline, seq)
 );
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS seasons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timeline TEXT NOT NULL,
+    mind TEXT NOT NULL,
+    start_seq INTEGER NOT NULL,
+    start_stamp TEXT NOT NULL,
+    end_seq INTEGER,
+    end_stamp TEXT,
+    started TEXT NOT NULL,
+    finished TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    stats TEXT NOT NULL DEFAULT '{}'
+);
 """
+
+SEASON_COLUMNS = (
+    "id, timeline, mind, start_seq, start_stamp, end_seq, end_stamp, started, finished, note, stats"
+)
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _season(row) -> dict:
+    keys = SEASON_COLUMNS.split(", ")
+    out = dict(zip(keys, row, strict=True))
+    out["stats"] = json.loads(out["stats"] or "{}")
+    return out
+
 
 MILESTONE_TYPES = {
     "meteor_shower",
@@ -99,6 +136,10 @@ class LockedDB:
             return self._conn.__exit__(*exc)
         finally:
             self._lock.release()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
 
 
 @dataclass(frozen=True)
@@ -161,6 +202,64 @@ class Chronicle:
             "INSERT OR REPLACE INTO snapshots (timeline, seq, data) VALUES (?, ?, ?)",
             (timeline, world.seq, world.model_dump_json()),
         )
+
+    @property
+    def current(self) -> str:
+        """The timeline that seasons continue and visitors see first."""
+        row = self.db.execute("SELECT value FROM meta WHERE key = 'current'").fetchone()
+        if row:
+            return row[0]
+        names = [t["name"] for t in self.timelines()]
+        return "main" if "main" in names or not names else names[0]
+
+    def set_current(self, name: str) -> None:
+        self.timeline(name)  # must exist
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('current', ?)", (name,)
+            )
+
+    def begin_season(self, timeline: str, mind: str, note: str = "") -> int:
+        head = self.timeline(timeline).head
+        with self.db:
+            self.db.execute(
+                "INSERT INTO seasons (timeline, mind, start_seq, start_stamp, started, note) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (timeline, mind, head.seq, head.stamp, _now(), note),
+            )
+            return self.db.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+    def end_season(self, season_id: int, stats: dict | None = None) -> dict:
+        row = self.db.execute("SELECT timeline FROM seasons WHERE id = ?", (season_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"no season {season_id}")
+        head = self.timeline(row[0]).head
+        with self.db:
+            self.db.execute(
+                "UPDATE seasons SET end_seq = ?, end_stamp = ?, finished = ?, stats = ? "
+                "WHERE id = ?",
+                (head.seq, head.stamp, _now(), json.dumps(stats or {}), season_id),
+            )
+        return self.season(season_id)
+
+    def season(self, season_id: int) -> dict:
+        row = self.db.execute(
+            f"SELECT {SEASON_COLUMNS} FROM seasons WHERE id = ?", (season_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"no season {season_id}")
+        return _season(row)
+
+    def seasons(self) -> list[dict]:
+        rows = self.db.execute(f"SELECT {SEASON_COLUMNS} FROM seasons ORDER BY id").fetchall()
+        return [_season(r) for r in rows]
+
+    def close(self) -> None:
+        """Fold the write-ahead log into the file and close, so the file is safe to copy."""
+        try:
+            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            self.db.close()
 
 
 class Timeline:
@@ -274,6 +373,31 @@ class Timeline:
 
     def record_all(self, events: Iterable[Event]) -> list[Stored]:
         return [self.record(e) for e in events]
+
+    def lineage(self) -> list[tuple[str, int, int | None]]:
+        """The (timeline, after_seq, up_to_seq) ranges this history is made of, oldest first."""
+        return self._lineage()
+
+    def seasons(self) -> list[dict]:
+        """Seasons that wrote this history, including those inherited from ancestors."""
+        out = []
+        for name, after, upto in self._lineage():
+            for s in self.chronicle.seasons():
+                if s["timeline"] != name or s["start_seq"] < after:
+                    continue
+                if upto is not None and s["start_seq"] >= upto:
+                    continue
+                out.append(s)
+        return out
+
+    def sol_start(self, sol: int) -> WorldState:
+        """The world just before `sol` began (the start of history for its first sol)."""
+        first = self.state_at(0)
+        if sol <= first.sol:
+            return first
+        if sol > self.head.sol:
+            raise ValueError(f"Sol {sol} has not happened yet on {self.name}")
+        return self.state_at_sol(sol - 1)
 
     def milestones(self) -> list[dict]:
         """Notable moments for the timeline scrubber."""

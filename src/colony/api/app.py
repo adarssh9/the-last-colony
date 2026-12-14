@@ -38,7 +38,7 @@ NAME = r"^[a-z0-9][a-z0-9-]{1,31}$"
 
 
 class ForkRequest(BaseModel):
-    timeline: str = "main"
+    timeline: str | None = None
     name: str = Field(pattern=NAME)
     seq: int | None = None
     sol: int | None = None
@@ -46,7 +46,7 @@ class ForkRequest(BaseModel):
 
 
 class InterventionRequest(BaseModel):
-    timeline: str = "main"
+    timeline: str | None = None
     kind: str
     to: str | None = None
     text: str | None = Field(default=None, max_length=200)
@@ -55,7 +55,7 @@ class InterventionRequest(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=240)
-    timeline: str = "main"
+    timeline: str | None = None
 
 
 def builder_for(req: InterventionRequest) -> Callable[[WorldState], Event]:
@@ -84,9 +84,11 @@ def create_app(
     if not boot.timelines():
         boot.create("main", seed_world())
 
-    def timeline(name: str) -> Timeline:
+    def timeline(name: str | None) -> Timeline:
+        """A timeline by name; no name means the current one."""
         try:
-            return Chronicle(db).timeline(name)
+            chron = Chronicle(db)
+            return chron.timeline(name or chron.current)
         except KeyError as exc:
             raise HTTPException(404, f"no timeline {name!r}") from exc
 
@@ -122,7 +124,11 @@ def create_app(
     @app.get("/api/runtime")
     def runtime() -> dict[str, Any]:
         if live is None:
-            return {"mode": "recording", "interventions": allow_interventions}
+            return {
+                "mode": "recording",
+                "timeline": Chronicle(db).current,
+                "interventions": allow_interventions,
+            }
         return {**live.status(), "interventions": allow_interventions}
 
     @app.get("/api/timelines")
@@ -131,7 +137,7 @@ def create_app(
 
     @app.get("/api/state")
     def state(
-        timeline_name: str = Query("main", alias="timeline"),
+        timeline_name: str | None = Query(None, alias="timeline"),
         seq: int | None = None,
         sol: int | None = None,
     ) -> JSONResponse:
@@ -145,13 +151,14 @@ def create_app(
             world = head
         body = world.model_dump(mode="json")
         body["stamp"] = world.stamp
+        body["timeline"] = tl.name
         body["head"] = head.seq
         body["replay"] = world.seq != head.seq
         return JSONResponse(body)
 
     @app.get("/api/events")
     def events(
-        timeline_name: str = Query("main", alias="timeline"),
+        timeline_name: str | None = Query(None, alias="timeline"),
         since: int = Query(0, ge=0),
         limit: int = Query(500, ge=1, le=5000),
     ) -> dict[str, Any]:
@@ -161,16 +168,16 @@ def create_app(
 
     @app.get("/api/stream")
     async def stream(
-        timeline_name: str = Query("main", alias="timeline"),
+        timeline_name: str | None = Query(None, alias="timeline"),
         since: int = Query(0, ge=0),
         once: bool = False,
     ) -> StreamingResponse:
-        timeline(timeline_name)  # 404 early if missing
+        name = timeline(timeline_name).name  # 404 early; stay on it if current changes
 
         async def feed():
             cursor = since
             while True:
-                tl = timeline(timeline_name)
+                tl = timeline(name)
                 batch, cursor = entries(tl, cursor, 500)
                 head = tl.head.seq
                 for entry in batch:
@@ -183,13 +190,13 @@ def create_app(
         return StreamingResponse(feed(), media_type="text/event-stream")
 
     @app.get("/api/milestones")
-    def milestones(timeline_name: str = Query("main", alias="timeline")) -> list[dict]:
+    def milestones(timeline_name: str | None = Query(None, alias="timeline")) -> list[dict]:
         return timeline(timeline_name).milestones()
 
     @app.get("/api/colonists/{cid}/memories")
     def recall(
         cid: str,
-        timeline_name: str = Query("main", alias="timeline"),
+        timeline_name: str | None = Query(None, alias="timeline"),
         q: str = "",
         k: int = Query(8, ge=1, le=30),
     ) -> dict[str, Any]:
@@ -197,7 +204,7 @@ def create_app(
         world = tl.head
         if cid not in world.colonists:
             raise HTTPException(404, f"no colonist {cid!r}")
-        bank = bank_for(timeline_name, tl)
+        bank = bank_for(tl.name, tl)
         agent = world.colonists[cid]
         found = bank.recall(agent, q, world, k=k) if q else bank.recent(cid, k)
         return {
@@ -216,7 +223,7 @@ def create_app(
         if agent is None or not agent.alive:
             raise HTTPException(404, f"no living colonist {cid!r}")
         mind = live.mind if live is not None else None
-        return interview(agent, world, bank_for(req.timeline, tl), req.question, mind)
+        return interview(agent, world, bank_for(tl.name, tl), req.question, mind)
 
     @app.post("/api/fork")
     def fork(req: ForkRequest) -> dict[str, Any]:
@@ -224,7 +231,7 @@ def create_app(
         seq = req.seq if req.seq is not None else src.state_at_sol(req.sol or src.head.sol).seq
         with write_lock:
             try:
-                alt = Chronicle(db).fork(req.timeline, seq, req.name)
+                alt = Chronicle(db).fork(src.name, seq, req.name)
             except Exception as exc:
                 raise HTTPException(400, str(exc)) from exc
         running = False
@@ -233,7 +240,7 @@ def create_app(
             running = True
         return {
             "name": req.name,
-            "from": req.timeline,
+            "from": src.name,
             "seq": seq,
             "stamp": alt.head.stamp,
             "running": running,
@@ -249,7 +256,7 @@ def create_app(
             event = build(tl.head)  # validate now, against the latest world
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        if live is not None and live.timeline == req.timeline:
+        if live is not None and live.timeline == tl.name:
             live.submit(build)
             return {"queued": True, "type": event.type}
         with write_lock:

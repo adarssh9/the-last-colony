@@ -137,7 +137,12 @@ def perceive(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
     ctx.memory.catch_up(ctx.timeline)
     world = ctx.timeline.head
     turn = state.get("turn", 0)
-    new = ctx.timeline.events(since=state.get("seen", 0))
+    seen = state.get("seen")
+    if seen is None:  # a fresh graph on old history: only what came after the last time step
+        recent = ctx.timeline.events(since=max(0, world.seq - 60))
+        steps = [s.seq for s in recent if s.event.type == "time_passed"]
+        seen = steps[-1] if steps else max(0, world.seq - 60)
+    new = ctx.timeline.events(since=seen)
     return {
         "awake": wake(world, new, turn, ctx.max_awake),
         "seen": world.seq,
