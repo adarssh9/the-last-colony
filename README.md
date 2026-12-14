@@ -5,40 +5,104 @@ keep secrets and raise children. You watch it like a strategy game, nudge it lik
 a planet (or like mission control, or like a voice in one colonist's ear), and
 then open the glass box to see exactly how each decision was made.
 
-> Status: the frontend is a playable, scripted prototype. The backend is being
-> built in phases (see [Roadmap](#roadmap)).
+![CI](https://github.com/adarssh9/the-last-colony/actions/workflows/ci.yml/badge.svg)
 
 ## What it shows
 
-- **Multi-agent orchestration with LangGraph**: a colony turn is a graph
-  (perceive, route, recall, think, council, resolve, remember, narrate) with one
-  sub-run per colonist fanned out in parallel.
-- **A deterministic world engine**: physics, resources, damage and aging are plain
-  Python and Pydantic, seeded and reproducible. Agents only *propose* actions;
-  the engine validates and applies them.
-- **Persistent, per-agent memory**: episodic memories scored by recency,
-  importance and relevance, with reflection, trust between colonists, private
-  goals and inherited traits.
-- **Event sourcing and time travel**: every change is an event, so any sol can be
-  replayed without a single LLM call, and any point can be forked into a new
-  timeline.
-- **Cost control**: instincts are code, deliberation is an LLM call, and a budget
-  governor decides who gets to think.
+- **Multi-agent orchestration with LangGraph.** A colony turn is a graph. Awake
+  agents think in parallel (one `Send` per agent), then the engine acts, the
+  council settles votes, memories update and time advances. Graph state is
+  checkpointed in SQLite.
+- **Language models propose, the engine disposes.** Agents return a typed
+  `AgentTurn` (a private thought plus up to three intents). A deterministic
+  Pydantic engine validates every intent and records rejections with a reason.
+- **Event sourcing and time travel.** Every change is an event. Any moment can be
+  rebuilt by folding events over a snapshot, without a single model call, and any
+  point can be forked into a new timeline.
+- **Memory as a projection of history.** Each agent has its own memory namespace
+  in a LangGraph store. Memories come only from events the agent perceived, so a
+  whisper reaches one mind and a private message two. Recall ranks by recency,
+  importance and relevance, sized by age: children recall little, elders forget.
+- **Generations.** Children inherit crossed-over personality traits with mutation
+  and a fraction of their parents' skills, then come of age.
+- **Cost control.** Waking is event-driven and capped, a per-sol token budget
+  governs spend, providers fall back to one another (Groq, Gemini, OpenRouter),
+  and when a model fails or the budget runs out the colonist acts on instinct.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    V[Visitor<br/>planet · Earth · whispers] -->|interventions| API
+    API[FastAPI<br/>REST + SSE] --> C[(Chronicle<br/>SQLite event log<br/>+ snapshots)]
+    subgraph Turn[LangGraph colony turn]
+        P[perceive<br/>who wakes?] -->|Send per agent| T[think<br/>recall + mind]
+        T --> A[act<br/>validate intents<br/>settle votes]
+        A --> R[remember<br/>+ reflect]
+        R --> X[advance<br/>physics]
+    end
+    C --> P
+    A --> C
+    X --> C
+    T <--> M[(Memory store<br/>per agent)]
+    T <--> L[Model router<br/>Groq · Gemini · OpenRouter<br/>or instinct]
+    C --> F[3D frontend<br/>feed · glass box · timeline]
+```
+
+## Quickstart
+
+Requires [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run colony run --sols 2 --offline   # record two sols on instinct, no keys needed
+uv run colony serve                    # API + frontend at http://127.0.0.1:8000
+```
+
+To let language models drive the colonists, copy `.env.example` to `.env`, add any
+one of `GROQ_API_KEY`, `GOOGLE_API_KEY` or `OPENROUTER_API_KEY`, and drop `--offline`.
+
+### CLI
+
+| Command | What it does |
+| --- | --- |
+| `colony run --sols N [--offline]` | Record N sols of the live timeline |
+| `colony intervene meteor_shower` | Nudge the world (`quake`, `rain`, `aurora`, `supply_pod`, `blueprint`, `festival`, ...) |
+| `colony intervene whisper --to mira --text "..."` | Say something only one colonist hears |
+| `colony replay --sol 215` | Rebuild a past sol from history |
+| `colony fork --sol 215 --name what-if` | Branch a new timeline |
+| `colony timelines` | List timelines |
+
+### API
+
+| Endpoint | |
+| --- | --- |
+| `GET /api/state?timeline=&seq=&sol=` | World state now or at any past point |
+| `GET /api/events?since=` | Narrated feed entries |
+| `GET /api/stream` | Server-sent events for the live feed |
+| `GET /api/milestones` | Notable moments for the timeline scrubber |
+| `GET /api/colonists/{id}/memories?q=` | What a colonist would recall |
+| `POST /api/interventions` | Planet, Earth, whisper or new settler |
+| `POST /api/fork` | Branch a timeline |
 
 ## Repository layout
 
 ```
-frontend/    Playable 3D prototype (Three.js, single HTML file)
-src/colony/  Python package: engine, agents, API (added phase by phase)
-tests/       Pytest suite
+frontend/              3D prototype (Three.js, single HTML file)
+src/colony/engine/     world models, events, physics, intents, council, chronicle
+src/colony/agents/     perception, memory, prompts, model router, minds, LangGraph turn
+src/colony/api/        FastAPI app
+src/colony/cli.py      command line
+tests/                 pytest suite (runs offline)
 ```
 
 ## Roadmap
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 0 | Repo, tooling, CI, frontend prototype | in progress |
-| 1 | Deterministic world engine, event log, replay | planned |
-| 2 | LangGraph agents, LLM router, memory | planned |
-| 3 | FastAPI streaming API, CLI to record seasons | planned |
-| 4 | Frontend wired to recorded and live runs | planned |
+| 0 | Repo, tooling, CI, frontend prototype | done |
+| 1 | Deterministic world engine, event log, replay, forks | done |
+| 2 | LangGraph agents, model router, memory, instinct fallback | done |
+| 3 | Narration, CLI, FastAPI with live stream | done |
+| 4 | Frontend driven by recorded and live events instead of scripts | next |
+| 5 | GitHub Actions to record seasons and publish replays | planned |
