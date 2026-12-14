@@ -188,7 +188,9 @@ def main(argv: list[str] | None = None) -> None:
     srv.add_argument("--port", type=int, default=8000)
     srv.add_argument("--live", action="store_true", help="keep the colony living while serving")
     srv.add_argument("--offline", action="store_true", help="with --live: instinct only, no keys")
-    srv.add_argument("--turn-seconds", type=float, default=6.0, help="with --live: pace of turns")
+    srv.add_argument(
+        "--turn-seconds", type=float, default=7.5, help="with --live: seconds per in-game hour"
+    )
     srv.add_argument("--read-only", action="store_true", help="refuse visitor interventions")
     srv.set_defaults(fn=cmd_serve)
 

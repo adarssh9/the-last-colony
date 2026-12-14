@@ -78,6 +78,20 @@ separate quotas, and the router uses all of them:
 - `colony keys --ping` checks every key with one tiny call, and every run ends with how
   many turns each key served. With `LANGSMITH_*` set in `.env`, runs are traced.
 
+### Watching it
+
+| Command | What you see at http://127.0.0.1:8000 |
+| --- | --- |
+| `colony serve` | The recorded chronicle, played back from the start. Scrub the timeline to jump; nudges are written into it. |
+| `colony serve --live --offline` | A colony that keeps living on instinct, no keys needed. Nudges are queued into the next turn. |
+| `colony serve --live` | The same with language models thinking for every colonist. |
+
+The page plays real events: speech and private messages, thoughts with the memories
+recalled and the key that served them, council votes, discoveries, births, deaths,
+repairs and weather. Click a colonist to see memories from the chronicle and interview
+them. Opened without the API (for example as a single file), it falls back to the
+scripted demo; `?demo=1` forces the demo, `?api=<url>` points it at another server.
+
 ### CLI
 
 | Command | What it does |
@@ -120,5 +134,5 @@ tests/                 pytest suite (runs offline)
 | 1 | Deterministic world engine, event log, replay, forks | done |
 | 2 | LangGraph agents, model router, memory, instinct fallback | done |
 | 3 | Narration, CLI, FastAPI with live stream | done |
-| 4 | Frontend driven by recorded and live events instead of scripts | next |
-| 5 | GitHub Actions to record seasons and publish replays | planned |
+| 4 | Frontend driven by recorded and live events instead of scripts | done |
+| 5 | GitHub Actions to record seasons and publish replays | next |

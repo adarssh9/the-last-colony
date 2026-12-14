@@ -317,6 +317,8 @@ const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const any=a=>a[Math.floor(Math.random()*a.length)];
 const angDiff=(a,b)=>{let d=b-a;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return d;};
+// Data mode: when served by the colony API, the page plays the real chronicle instead of scripts.
+const DATA={on:false,base:'',timeline:'main',live:false,ready:false,queue:[],seq:0,lastQueued:0,t:0,edge:0,headT:0,head:0,maxSol:0,gap:0,lastSync:0,syncing:false,needSync:false,es:null,cards:{},props:{},open:new Set(),gathered:false,tokens:0,calls:0,lastKey:'',runtime:null,startSol:214,ended:false,changed:false,world:null,R:null,prevSol:0};
 
 /* ---------- noise ---------- */
 function hash(x,z){const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);}
@@ -863,7 +865,7 @@ const RES=[['o2','Oxygen','#5fe0c0'],['food','Food','#9be07a'],['water','Water',
 const resEl={};
 for(const[k,l,c]of RES){const m=el('div','meter pan');m.style.setProperty('--c',c);m.innerHTML=`<div class="row"><em class="ico">${svg(k,15)}</em><span>${l}</span><b class="v">0%</b><b class="tr"></b></div><div class="bar"><i></i></div>`;m.title=l;$('#res').append(m);resEl[k]={m,v:m.querySelector('.v'),tr:m.querySelector('.tr'),bar:m.querySelector('.bar i')};}
 function drawHUD(){for(const[k]of RES){const v=R[k],e=resEl[k];e.v.textContent=Math.round(v)+'%';e.bar.style.width=v+'%';const d=v-Rp[k];e.tr.textContent=d>.04?'↑':d<-.04?'↓':'·';e.m.classList.toggle('low',v<30);Rp[k]=v;}
-const gens=people.some(c=>c.role==='child')?2:1;$('#clock').textContent=`${stamp()} · ${people.length} colonists${gens===2?' · 2 generations':''}`;}
+const gens=people.some(c=>c.role==='child')?2:1;const mode=DATA.on?` · ${DATA.live?'live':'recording'}${DATA.timeline!=='main'?' · '+DATA.timeline:''}`:'';$('#clock').textContent=`${stamp()} · ${people.length} colonists${gens===2?' · 2 generations':''}${mode}`;}
 // speed
 const speedBtns=[];
 for(const[v,lab]of[[0,'pause'],[1,'1×'],[2,'2×'],[4,'4×']]){const b=el('button','ib');b.setAttribute('aria-pressed',v===1);b.setAttribute('aria-label',v?`Speed ${v}×`:'Pause');if(v)b.textContent=lab;else b.innerHTML=svg('pause',18);b.onclick=()=>{if(v===0){paused=true;}else{paused=false;speed=v;}speedBtns.forEach(x=>x.b.setAttribute('aria-pressed',x.v===(paused?0:speed)));};$('#speed').append(b);speedBtns.push({b,v});}
@@ -911,11 +913,11 @@ function agentOn(c){if(!c.aEl)return;c.aEl.classList.add('on');setTimeout(()=>c.
 const stats=[['tok','Tokens today'],['calls','LLM calls'],['cost','Spend (sample)'],['lat','Latency'],['tick','Tick'],['ck','Checkpoint']];const statEl={};
 for(const[k,l]of stats){const d=el('div','stat');const b=el('b');d.append(b,el('span',null,l));$('#stats').append(d);statEl[k]=b;}
 let lat=940;
-function drawStats(){statEl.tok.textContent=(tokensN/1000).toFixed(1)+'k';statEl.calls.textContent=callsN.toLocaleString();statEl.cost.textContent='$'+(tokensN*0.0000021).toFixed(2);statEl.lat.textContent=lat+' ms';statEl.tick.textContent=tick.toLocaleString();statEl.ck.textContent='#'+ckpt;}
+function drawStats(){if(DATA.on){statEl.tok.textContent=(DATA.tokens/1000).toFixed(1)+'k';statEl.calls.textContent=DATA.calls.toLocaleString();statEl.cost.textContent=(DATA.lastKey||'—').split(' ')[0];statEl.lat.textContent=DATA.live?'live':'recording';statEl.tick.textContent='#'+DATA.seq.toLocaleString();statEl.ck.textContent='#'+DATA.head.toLocaleString();return;}statEl.tok.textContent=(tokensN/1000).toFixed(1)+'k';statEl.calls.textContent=callsN.toLocaleString();statEl.cost.textContent='$'+(tokensN*0.0000021).toFixed(2);statEl.lat.textContent=lat+' ms';statEl.tick.textContent=tick.toLocaleString();statEl.ck.textContent='#'+ckpt;}
 function spend(n){tokensN+=n;callsN++;ckpt++;lat=Math.round(rnd(620,1900));}
 function recall(c,list){const m=$('#mem');m.innerHTML='';$('#memh').textContent=`Memory recall: ${c.first}, top ${Math.min(list.length,c.k)} of k=${c.k}`;for(const[t,s]of list.slice(0,Math.max(1,Math.min(3,c.k)))){const r=el('div','row');const l=el('div',null,t);const b=el('div','bar');const i=el('i');i.style.width=Math.round(s*100)+'%';b.append(i);r.append(l,b);m.append(r);}}
 const logEl=$('#log');const logLines=[];
-function logEvent(type,obj){tick+=Math.round(rnd(3,40));logLines.push(`#${tick} ${type} ${JSON.stringify(obj||{})}`);while(logLines.length>40)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=logEl.scrollHeight;stage('perceive');}
+function logEvent(type,obj){if(DATA.on){stage('perceive');return;}tick+=Math.round(rnd(3,40));logLines.push(`#${tick} ${type} ${JSON.stringify(obj||{})}`);while(logLines.length>40)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=logEl.scrollHeight;stage('perceive');}
 
 // banner, toast
 let banT=null;function banner(t,s){const b=$('#banner');b.querySelector('h2').textContent=t;b.querySelector('p').textContent=s;b.classList.add('on');clearTimeout(banT);banT=setTimeout(()=>b.classList.remove('on'),4200);}
@@ -927,33 +929,33 @@ function bubble(c,text,kind,life,to){if(c.bub){c.bub.el.remove();c.bub=null;}con
 /* ---------- timeline ---------- */
 const MARKS=[[1,'Colony founded','#ffd166'],[20,'First harvest','#7ddc84'],[34,'Second ship lands','#7ddc84'],[102,'Meteor storm','#ff6b5b'],[120,'North signal first heard','#5fe0c0'],[150,'Teo hands command to Ada','#c9a7ff'],[160,'Ice drill rebuilt','#7ddc84'],[176,'Algae bloom in vat 3','#7ddc84'],[188,'Generator patch fails','#ff6b5b'],[201,'Water rationing begins','#ff6b5b']];
 const ARCH={1:['Historian: Four colonists, one dome, nine days of air. They called it home before it was.','Teo: "We stay. We make it work."'],20:['Historian: Fourteen tomatoes. Mira cried. Teo made a speech nobody remembers except Teo.'],34:['Historian: The second ship brought Ilya, two hundred seeds and a broken spectrometer.'],102:['Historian: Meteors for six hours. Two solar rows lost. Teo ordered everyone inside before the second wave at dusk.','Teo: "Into the domes. All of you. Now."'],120:['Historian: Ilya picks up a repeating signal from the north ridge. The council votes not to chase it.'],150:['Historian: Teo steps down. Ada takes command by a vote of three to one.','Teo: "Command is a weight. Carry it like water: carefully, and never spill on the plants."'],160:['Historian: Kai rebuilds the ice drill from rover parts in four sols.'],176:['Historian: The algae in vat 3 double overnight. Ilya writes it down; nobody else notices.'],188:['Historian: Kai\'s patch on the oxygen generator fails within a week.','Ada: "Next time, we test it before we trust it."'],201:['Historian: Water rationing at 90% after the drill coughs up mud.']};
-function drawMarks(){const m=$('#marks');m.innerHTML='';for(const[s,t,c,fk]of MARKS){const d=el('span',fk?'fk':'');d.style.left=(s-1)/Math.max(1,sol-1)*100+'%';d.style.setProperty('--c',c);d.title=`Sol ${s}: ${t}`;m.append(d);}$('#scrub').max=sol;if(!replay)$('#scrub').value=sol;$('#endsol').textContent='Sol '+sol;}
+function drawMarks(){const top=DATA.on?Math.max(sol,DATA.maxSol||sol):sol;const m=$('#marks');m.innerHTML='';for(const[s,t,c,fk]of MARKS){const d=el('span',fk?'fk':'');d.style.left=(s-1)/Math.max(1,top-1)*100+'%';d.style.setProperty('--c',c);d.title=`Sol ${s}: ${t}`;m.append(d);}$('#scrub').max=top;if(!replay)$('#scrub').value=sol;$('#endsol').textContent='Sol '+top;}
 function mark(t,c,fk){MARKS.push([sol,t,c,fk]);ARCH[sol]=ARCH[sol]||[];ARCH[sol].push('Historian: '+t+'.');drawMarks();}
-$('#scrub').addEventListener('input',e=>{const v=+e.target.value;if(v>=sol){goLive();return;}enterReplay(v);});
+$('#scrub').addEventListener('input',e=>{const v=+e.target.value;if(DATA.on&&v>=DATA.startSol){if(replay)goLive();seekSol(v);return;}if(v>=sol){goLive();return;}enterReplay(v);});
 let replaySol=sol,lastArch=null;
 function enterReplay(v){replay=true;replaySol=v;$('#app').classList.add('rp');$('#live').classList.remove('on');$('#fork').disabled=false;const m=MARKS.filter(x=>x[0]<=v).sort((a,b)=>b[0]-a[0])[0];$('#rbadge h2').textContent=`Replaying Sol ${v}`;$('#rbadge p').textContent=(m?`Last milestone: Sol ${m[0]}, ${m[1]}. `:'')+`Rebuilt from a snapshot plus ${(v*23+411).toLocaleString()} events. No LLM calls in replay.`;
 if(m&&ARCH[m[0]]&&lastArch!==m[0]){lastArch=m[0];sys('Archive',`Sol ${m[0]}, ${m[1]}`,'#c9a7ff');for(const line of ARCH[m[0]])sys('',line,'#c9a7ff');}}
 function goLive(){replay=false;lastArch=null;$('#app').classList.remove('rp');$('#live').classList.add('on');$('#fork').disabled=true;$('#scrub').value=sol;}
-$('#live').onclick=goLive;
+$('#live').onclick=()=>{goLive();if(DATA.on)seekHead();};
 let forks=0;
-$('#fork').onclick=()=>{forks++;const name='Timeline '+String.fromCharCode(65+forks);MARKS.push([replaySol,name+' forks here','#ffd166',true]);drawMarks();toast('Fork','');const t=$('#toasts').lastChild;t.lastChild.textContent=`${name} branches from Sol ${replaySol}. In the real build this copies the LangGraph checkpoint and lets the agents decide again.`;logEvent('TimelineForked',{from_sol:replaySol,branch:name});goLive();};
+$('#fork').onclick=()=>{if(DATA.on){dataFork();return;}forks++;const name='Timeline '+String.fromCharCode(65+forks);MARKS.push([replaySol,name+' forks here','#ffd166',true]);drawMarks();toast('Fork','');const t=$('#toasts').lastChild;t.lastChild.textContent=`${name} branches from Sol ${replaySol}. In the real build this copies the LangGraph checkpoint and lets the agents decide again.`;logEvent('TimelineForked',{from_sol:replaySol,branch:name});goLive();};
 
 /* ---------- profile ---------- */
 const prof=$('#prof');let selected=null;
-function openProfile(c){selected=c;prof.hidden=false;prof.innerHTML='';
+function openProfile(c){if(DATA.on&&!c._fresh){dataProfile(c);return;}c._fresh=false;selected=c;prof.hidden=false;prof.innerHTML='';
 const hd=el('div','phd');hd.innerHTML=avatar(c,64);const tx=el('div');tx.append(el('h3',null,c.name),el('p',null,`${ROLE[c.role].l} · age ${c.age} of about ${c.span}`));const x=el('button','ib');x.innerHTML=svg('x',20);x.setAttribute('aria-label','Close profile');x.onclick=()=>{prof.hidden=true;selected=null;};hd.append(tx,x);prof.append(hd);
 prof.append(el('p','bio',c.bio));
 const ch=el('div','chips');for(const t of[`${c.model} model`,`memory k=${c.k}`,c.role==='elder'?'memory decaying':c.role==='child'?'learning fast':'prime of life',`status: ${c.status.toLowerCase()}`])ch.append(el('span','chip',t));prof.append(ch);
 prof.append(el('h3','gh','Personality genome'));const tr=el('div','trs');c.traits.forEach((v,i)=>{const d=el('div');const b=el('div','bar');const ii=el('i');ii.style.width=Math.round(v*100)+'%';ii.style.setProperty('--c',ROLE[c.role].c);b.append(ii);d.append(el('span',null,TRAITS[i]),b,el('span',null,Math.round(v*100)));tr.append(d);});prof.append(tr);
 const rel=REL[c.id];if(rel){prof.append(el('h3','gh','Trust'));const rr=el('div','trs');for(const id in rel){if(!P[id])continue;const d=el('div');const b=el('div','bar');const ii=el('i');ii.style.width=Math.round(rel[id]*100)+'%';b.append(ii);d.append(el('span',null,P[id].first),b,el('span',null,Math.round(rel[id]*100)));rr.append(d);}prof.append(rr);}
-const mem=MEM[c.id]||[];if(mem.length){prof.append(el('h3','gh','Memories (most important first)'));const ul=el('ul','ml');for(const[s,t]of mem.slice().sort((a,b)=>b[2]-a[2])){const li=el('li');li.append(el('span',null,'Sol '+s),el('div',null,t));ul.append(li);}prof.append(ul);}
+const mem=MEM[c.id]||[];if(mem.length){prof.append(el('h3','gh',DATA.on?'Recent memories (from the chronicle)':'Memories (most important first)'));const ul=el('ul','ml');for(const[s,t]of mem.slice().sort((a,b)=>b[2]-a[2])){const li=el('li');li.append(el('span',null,'Sol '+s),el('div',null,t));ul.append(li);}prof.append(ul);}
 const lin=[];if(c.parents.length)lin.push('Child of '+c.parents.map(id=>P[id]?P[id].first:id).join(' and '));if(c.children.length)lin.push('Parent of '+c.children.map(id=>P[id].first).join(', '));if(lin.length){prof.append(el('h3','gh','Lineage'),el('p','bio',lin.join('. ')+'.'));}
 prof.append(el('h3','gh','Interview '+c.first));const chat=el('div','chat');prof.append(chat);
 const qs=el('div','qs');for(const[q,a]of(QA[c.id]||[['What is it like here?',null],['What do you want?',null]])){const b=el('button',null,q);b.onclick=()=>ask(c,q,a,chat);qs.append(b);}prof.append(qs);
 const f=el('form','ask');const inp=el('input');inp.id='askin';inp.maxLength=120;inp.placeholder='Ask '+c.first+' anything';inp.setAttribute('aria-label','Your question for '+c.first);const go=el('button','pill on','Ask');go.type='submit';f.append(inp,go);f.onsubmit=e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value='';ask(c,q,null,chat);};prof.append(f);
 prof.append(el('p','note','Prototype: answers are scripted. In the real build the agent retrieves its own memories and answers in character.'));
 focus(c.pos,2.6);}
-function ask(c,q,a,chat){chat.append(el('div','q',q));const m=MEM[c.id]||[];const top=m.slice().sort((x,y)=>y[2]-x[2])[0];const ans=a||(top?`I keep coming back to Sol ${top[0]}: ${top[1].charAt(0).toLowerCase()+top[1].slice(1)}. Whatever you are asking, that is where my answer starts.`:`I only arrived on Sol ${c.born||sol}. Ask me again in a few sols; I am still making memories.`);const d=el('div','a');chat.append(d);type(d,ans,60);flow(['recall','think','act']);agentOn(c);spend(900);recall(c,m.map(x=>[x[1],x[2]*rnd(.85,1)]));bubble(c,ans.length>90?ans.slice(0,88)+'…':ans,'say',5);prof.scrollTop=prof.scrollHeight;}
+function ask(c,q,a,chat){if(DATA.on){dataAsk(c,q,chat);return;}chat.append(el('div','q',q));const m=MEM[c.id]||[];const top=m.slice().sort((x,y)=>y[2]-x[2])[0];const ans=a||(top?`I keep coming back to Sol ${top[0]}: ${top[1].charAt(0).toLowerCase()+top[1].slice(1)}. Whatever you are asking, that is where my answer starts.`:`I only arrived on Sol ${c.born||sol}. Ask me again in a few sols; I am still making memories.`);const d=el('div','a');chat.append(d);type(d,ans,60);flow(['recall','think','act']);agentOn(c);spend(900);recall(c,m.map(x=>[x[1],x[2]*rnd(.85,1)]));bubble(c,ans.length>90?ans.slice(0,88)+'…':ans,'say',5);prof.scrollTop=prof.scrollHeight;}
 
 /* ---------- interventions dock ---------- */
 const CATS=[['planet','Planet','Be the weather. Watch how they cope.'],['earth','Earth','Be mission control, 225 million km away.'],['whisper','Whisper','Say something only one colonist hears. See if it spreads.'],['wonder','Wonders','Good, strange and alive.']];
@@ -965,9 +967,9 @@ let cat='planet';const cool={};const catEl=$('#cats'),tray=$('#tray');
 for(const[k,l]of CATS){const b=el('button',null,l);b.setAttribute('role','tab');b.dataset.k=k;b.onclick=()=>{cat=k;drawTray();};catEl.append(b);}
 const hintEl=el('span','hint');catEl.append(hintEl);const joinB=el('button','joinb');joinB.innerHTML=svg('join',16)+'<span>Join colony</span>';joinB.onclick=openJoin;joinB.setAttribute('aria-label','Join the colony as a new colonist');catEl.append(joinB);
 function drawTray(){for(const b of catEl.querySelectorAll('[role=tab]'))b.setAttribute('aria-selected',b.dataset.k===cat);hintEl.textContent=CATS.find(x=>x[0]===cat)[2];tray.innerHTML='';
-for(const[k,ic,lab,c,fn,desc]of ACTS){if(k!==cat)continue;const b=el('button','act');b.style.setProperty('--c',c);b.innerHTML=`<span class="ti">${svg(ic,22)}</span>`;b.append(el('span','lb',lab),el('i','cd'));b.title=desc;b.setAttribute('aria-label',lab+'. '+desc);
+for(const[k,ic,lab,c,fn,desc]of ACTS){if(k!==cat||(DATA.on&&!DATA_ACTS[ic]))continue;const b=el('button','act');b.style.setProperty('--c',c);b.innerHTML=`<span class="ti">${svg(ic,22)}</span>`;b.append(el('span','lb',lab),el('i','cd'));b.title=desc;b.setAttribute('aria-label',lab+'. '+desc);
 const left=(cool[ic]||0)-performance.now();if(left>0){b.classList.add('cool');b.style.setProperty('--dur',(left/1000)+'s');setTimeout(()=>b.classList.remove('cool'),left);}
-b.onclick=()=>{if(b.classList.contains('cool'))return;if(replay){toast('Replay','Return to live to change the world.');return;}cool[ic]=performance.now()+14000;b.style.setProperty('--dur','14s');b.classList.add('cool');setTimeout(()=>b.classList.remove('cool'),14000);lastAct=simT;fn();};tray.append(b);}}
+b.onclick=()=>{if(b.classList.contains('cool'))return;if(replay){toast('Replay','Return to live to change the world.');return;}cool[ic]=performance.now()+14000;b.style.setProperty('--dur','14s');b.classList.add('cool');setTimeout(()=>b.classList.remove('cool'),14000);lastAct=simT;if(DATA.on)dataAct(ic);else fn();};tray.append(b);}}
 drawTray();
 
 /* ---------- movement ---------- */
@@ -991,14 +993,15 @@ function focus(p,z){if(!director)return;camS.goal.set(p.x,0,p.z);if(z)camS.zoomT
 /* idle life */
 let chatT=6;
 const isEng=c=>c.role==='engineer';
-function assignRepair(b,c){if(b.repairing&&b.repairing!==c)return;if(c.job&&c.job!==b)c.job.repairing=null;b.repairing=c;c.job=b;sys('Engine',`${c.first} took the repair job on ${b.name}.`,'#ffd166');logEvent('JobAssigned',{agent:c.id,building:b.id});}
+function assignRepair(b,c){if(b.repairing&&b.repairing!==c)return;if(c.job&&c.job!==b)c.job.repairing=null;b.repairing=c;c.job=b;if(DATA.on)return;sys('Engine',`${c.first} took the repair job on ${b.name}.`,'#ffd166');logEvent('JobAssigned',{agent:c.id,building:b.id});}
 function finishRepair(b,c){b.repairing=null;c.job=null;c.working=false;b.health=100;if(b.id==='solar')for(const p of panels){p.broken=0;p.pv.rotation.set(0,0,0);}
+if(DATA.on){if(b.constructing){b.constructing=false;b.g.scale.y=1;b.scaff.scale.y=1;}c.waitT=1;return;}
 if(b.constructing){b.constructing=false;b.g.scale.y=1;b.scaff.scale.y=1;workshopDone();c.waitT=1;return;}
 sys('Engine',`${b.name} restored to 100%.`,'#7ddc84');logEvent('BuildingRepaired',{building:b.id});c.waitT=1;}
 function idle(c,dt){if(c.busy)return;
 if(c.job){const b=c.job;if(b.health>=99.5){finishRepair(b,c);return;}if(c.path.length||c.goingJob)return;if(c.pos.distanceTo(b.door)>2.6||!c.working){c.goingJob=true;c.status='Heading to repair '+b.name;walkTo(c,workSpot(b)).then(()=>{c.goingJob=false;if(c.busy||c.job!==b)return;faceTo(c,b.pos);c.working=true;c.status='Repairing '+b.name;});}return;}
 if(c.path.length)return;c.waitT-=dt;if(c.waitT>0)return;
-if(isEng(c)){const b=Object.values(B).filter(x=>x.health<99.5&&x.id!=='field'&&!x.repairing&&!x.hold&&!x.unbuilt).sort((x,y)=>x.health-y.health)[0];if(b){assignRepair(b,c);return;}}
+if(isEng(c)&&!DATA.on){const b=Object.values(B).filter(x=>x.health<99.5&&x.id!=='field'&&!x.repairing&&!x.hold&&!x.unbuilt).sort((x,y)=>x.health-y.health)[0];if(b){assignRepair(b,c);return;}}
 if(isNight()&&c.role!=='commander'){if(!c.inside){c.status='Heading home to sleep';c.waitT=99;const h=B[c.home];walkTo(c,h.door).then(()=>{if(!c.busy&&isNight()){enter(c,h.id);c.status='Asleep in '+h.name;}c.waitT=3;});}else{c.status='Asleep in '+B[c.inside].name;c.waitT=3;}return;}
 if(c.inside&&!c.busy){exitB(c);}
 if(artifact.on&&c.role==='scientist'&&Math.random()<.45){const sp=artifact.pos.clone().add(new T.Vector3(rnd(-1.4,1.4),0,rnd(1.8,2.4)));c.status='Walking to the artifact';c.waitT=99;walkTo(c,sp).then(()=>{if(c.busy)return;faceTo(c,artifact.pos);c.working=true;c.status='Studying the artifact';c.waitT=rnd(8,14);});return;}
@@ -1327,7 +1330,7 @@ $('#jx').onclick=()=>{$('#join').hidden=true;};
 $('#jn').oninput=$('#jb').oninput=()=>{$('#jerr').textContent='';};
 $('#joinf').onsubmit=e=>{e.preventDefault();const n=$('#jn').value.trim(),bio=$('#jb').value.trim();if(!n){$('#jerr').textContent='Enter a name first.';return;}if(bio.length<8){$('#jerr').textContent='Write at least a few words about yourself.';return;}$('#join').hidden=true;$('#jn').value='';$('#jb').value='';arrive(n,bio);};
 let settlers=0;
-function arrive(name,bio){settlers++;const lc=bio.toLowerCase();const role=/(code|engineer|build|fix|backend|python|devops|mechanic)/.test(lc)?'engineer':/(plant|garden|cook|food|farm)/.test(lc)?'botanist':/(science|research|data|ai|ml|doctor|study)/.test(lc)?'scientist':'settler';
+function arrive(name,bio){if(DATA.on){dataPost({kind:'settler',name,text:bio});return;}settlers++;const lc=bio.toLowerCase();const role=/(code|engineer|build|fix|backend|python|devops|mechanic)/.test(lc)?'engineer':/(plant|garden|cook|food|farm)/.test(lc)?'botanist':/(science|research|data|ai|ml|doctor|study)/.test(lc)?'scientist':'settler';
 banner('Shuttle inbound','A new colonist is joining');logEvent('PersonaSubmitted',{chars:bio.length,treated_as:'data',moderation:'pass',injection_check:'pass'});podLand();
 queue(async()=>{await podReady();const first=name.split(/\s+/)[0].slice(0,14);const pal=[['#8d5a3b','#1d1310'],['#e0b090','#6b4a2b'],['#c68a5f','#121212'],['#f0c8a8','#c4622d'],['#a0694a','#2c1a12']];const pc=pal[settlers%pal.length];
 const c=makeColonist({id:'s'+settlers,name:name.slice(0,18),first,role:role==='settler'?'settler':role,age:Math.round(rnd(24,40)),span:86,skin:pc[0],hair:pc[1],model:'Medium',k:6,traits:[rnd(.4,.9),rnd(.4,.9),rnd(.4,.9),rnd(.4,.9),rnd(.2,.6)],home:'domeB',bio,born:sol},B.pad.pos.clone().add(new T.Vector3(-2.6,0,-.5)));
@@ -1367,7 +1370,7 @@ const toScreen=p=>{v3.copy(p).project(cam);return[(v3.x*.5+.5)*W,(-v3.y*.5+.5)*H
 let hudT=0,dirT=0,planetT=0;
 function update(dt,dtR){
 // time
-hour+=dt*24/DAY;if(hour>=24){hour-=24;sol++;drawMarks();toast('New sol',`Sol ${sol} begins.`);narrate(`Gazette, Sol ${sol-1}: oxygen ${Math.round(R.o2)}%, food ${Math.round(R.food)}%, morale ${Math.round(R.morale)}%.`);logEvent('SolStarted',{sol});}
+if(DATA.on)dataTick(dt,dtR);else if((hour+=dt*24/DAY)>=24){hour-=24;sol++;drawMarks();toast('New sol',`Sol ${sol} begins.`);narrate(`Gazette, Sol ${sol-1}: oxygen ${Math.round(R.o2)}%, food ${Math.round(R.food)}%, morale ${Math.round(R.morale)}%.`);logEvent('SolStarted',{sol});}
 const elev=Math.sin((hour-6)/12*Math.PI),day=smooth(-.05,.3,elev),night=1-smooth(-.12,.12,elev);
 auroraT=Math.max(0,auroraT-dt);auroraI+=((auroraT>0?1:0)-auroraI)*Math.min(1,dt*.6);festT=Math.max(0,festT-dt);festI+=((festT>0?1:0)-festI)*Math.min(1,dt*1.5);
 stormT=Math.max(0,stormT-dt);rainT=Math.max(0,rainT-dt);stormI+=((stormT>0?1:0)-stormI)*Math.min(1,dt*.5);rainI+=((rainT>0?1:0)-rainI)*Math.min(1,dt*.6);
@@ -1382,7 +1385,7 @@ for(const g of glowMats)g.m.emissiveIntensity=lerp(g.day,g.night,night);
 for(const d of nightDecals)d.m.material.opacity=d.max*night;
 lampMat.emissiveIntensity=lerp(.1,2.4,Math.max(night,stormI*.8));
 // resources
-if(dt>0){const pop=people.length,gen=B.o2.health/100,solarOut=(B.solar.health/100)*day*(1-.8*stormI),wind=.35+.7*stormI;
+if(dt>0&&!DATA.on){const pop=people.length,gen=B.o2.health/100,solarOut=(B.solar.health/100)*day*(1-.8*stormI),wind=.35+.7*stormI;
 R.power+=(solarOut*1.45+wind*.5-.7-(B.o2.repairing?.15:0))*dt*.33;
 R.o2+=(gen*1.1+algae*.55-.85-pop*.03)*dt*.33;
 R.food+=((B.greenhouse.health/100)*.62*(R.power>12?1:.3)+rainI*.4+(B.field.health/100)*.2-.66-pop*.02)*dt*.18;
@@ -1392,7 +1395,7 @@ for(const k in R)R[k]=clamp(R[k],5,100);
 growth=clamp(growth+(rainI*.03-.002)*dt,.6,1.15);}
 // buildings
 const t=simT;
-for(const b of Object.values(B)){const rw=b.repairing&&b.repairing.working&&!b.repairing.busy&&b.repairing.pos.distanceTo(b.door)<2.7;b.scaff.visible=!!rw;if(rw){b.health=Math.min(100,b.health+dt*4.2);if(Math.random()<dt*14)spark(b.door.x+b.dir.x*(b.r*.6)+rnd(-.4,.4),rnd(.6,1.6),b.door.z+b.dir.z*(b.r*.6)+rnd(-.4,.4));}
+for(const b of Object.values(B)){const rw=b.repairing&&b.repairing.working&&!b.repairing.busy&&b.repairing.pos.distanceTo(b.door)<2.7;b.scaff.visible=!!rw;if(rw){if(!DATA.on)b.health=Math.min(100,b.health+dt*4.2);if(Math.random()<dt*14)spark(b.door.x+b.dir.x*(b.r*.6)+rnd(-.4,.4),rnd(.6,1.6),b.door.z+b.dir.z*(b.r*.6)+rnd(-.4,.4));}
 if(b.health<72&&b.id!=='field'&&!b.constructing){b.smokeAcc+=dt*(72-b.health)/72*7;while(b.smokeAcc>1){b.smokeAcc--;smoke(b.pos.x+rnd(-b.r*.5,b.r*.5),b.h*.8,b.pos.z+rnd(-b.r*.5,b.r*.5));}if(b.health<36&&Math.random()<dt*10)emit(b.pos.x+rnd(-.6,.6),b.h*.6,b.pos.z+rnd(-.6,.6),{add:true,c:any(['#ff9a3c','#ffcf5c']),v:[0,rnd(1,2),0],life:.6,s:.35,s2:.1});}
 if(quakeT>0)b.g.rotation.z=Math.sin(t*34+b.a*9)*.035*Math.min(1,quakeT);else b.g.rotation.z*=.9;}
 if(B.cmd.spin)B.cmd.spin.rotation.y+=dt*.8;B.comms.spin.rotation.y+=dt*(sigT>0?2.5:.35);
@@ -1489,7 +1492,7 @@ updParticles(dt);
 for(let i=typers.length-1;i>=0;i--){const y=typers[i];y.i+=dt*y.rate;y.node.textContent=y.text.slice(0,Math.ceil(y.i));if(y.i>=y.text.length){y.node.textContent=y.text;typers.splice(i,1);}}
 if(typers.length&&pinned)feed.scrollTop=feed.scrollHeight;
 for(let i=timers.length-1;i>=0;i--)if(timers[i].at<=simT){const r=timers[i].r;timers.splice(i,1);r();}
-if(dt>0){chatter(dt);planetT+=dt;if(planetT>10&&!sceneOn&&simT-lastAct>110&&Q.length===0&&P.nova){planetT=0;lastAct=simT;toast('The Planet','stirs. A world agent picks an event to keep the story moving.');any([actRain,actBeast,actSignal,actPod,actAurora,actLetter])();}}
+if(dt>0&&!DATA.on){chatter(dt);planetT+=dt;if(planetT>10&&!sceneOn&&simT-lastAct>110&&Q.length===0&&P.nova){planetT=0;lastAct=simT;toast('The Planet','stirs. A world agent picks an event to keep the story moving.');any([actRain,actBeast,actSignal,actPod,actAurora,actLetter])();}}
 if(windG&&AC)windG.gain.setTargetAtTime(.04+stormI*.35,AC.currentTime,.3);if(rainG&&AC)rainG.gain.setTargetAtTime(rainI*.25,AC.currentTime,.3);
 hudT-=dtR;if(hudT<=0){hudT=.3;drawHUD();drawStatus();drawStats();if(R.o2<30&&!update.warned){update.warned=1;toast('Warning','Oxygen below 30%.');}}
 }
@@ -1530,6 +1533,162 @@ const ray=new T.Raycaster(),ndc=new T.Vector2();
 function pick(e){const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,cam);const hits=ray.intersectObjects(pickables,true);
 for(const h of hits){let o=h.object;while(o&&!o.userData.ref)o=o.parent;if(!o||!o.visible)continue;const ref=o.userData.ref;if(ref.kind==='col'){if(narrow())setSide(false);openProfile(ref.c);return;}if(ref.kind==='bld'){const b=ref.b;toast(b.name,` health ${Math.round(b.health)}%${b.repairing?', '+b.repairing.first+' is '+(b.constructing?'building':'repairing')+' it':''}.`);focus(b.pos,2);return;}if(ref.kind==='thing'){toast(ref.name,' '+ref.text);return;}}}
 
+/* ---------- data mode: play the real chronicle from the colony API ---------- */
+const api=(p,o)=>fetch(DATA.base+p,Object.assign({cache:'no-store'},o||{})).then(r=>r.ok?r.json():r.json().catch(()=>({})).then(j=>{throw new Error(j.detail||('HTTP '+r.status));}));
+const qstr=o=>Object.entries(o).filter(([,v])=>v!=null).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+const post=(p,body)=>api(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+async function detectAPI(){const p=new URLSearchParams(location.search);if(p.get('demo')==='1')return null;const base=(p.get('api')||'').replace(/\/$/,'');if(!base&&!/^https?:$/.test(location.protocol))return null;
+try{const r=await fetch(base+'/api/health',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();return j&&j.ok?{base,timeline:p.get('timeline')||'main'}:null;}catch(e){return null;}}
+async function startData(cfg){const D=DATA;D.on=true;D.base=cfg.base;D.timeline=cfg.timeline;
+B.o2.hold=false;logLines.length=0;logEl.textContent='';
+const notes=document.querySelectorAll('#glass .note');if(notes.length)notes[notes.length-1].textContent='Real data: every line here is an event from the chronicle, produced by the LangGraph agents and the engine.';
+for(const[k,l]of[['tok','Tokens seen'],['calls','Model calls'],['cost','Last key'],['lat','Mode'],['tick','Event'],['ck','Head']])statEl[k].nextSibling.textContent=l;
+sys('Chronicle','Connected to the colony. From here on, every line is a real recorded event.','#5fe0c0');
+try{D.runtime=await api('/api/runtime');}catch(e){D.runtime={mode:'recording'};}
+D.live=D.runtime.mode==='live';
+const head=await api('/api/state?'+qstr({timeline:D.timeline}));D.head=head.seq;D.headT=head.sol*24+head.hour;D.maxSol=head.sol;
+const startSeq=D.live?Math.max(0,head.seq-30):0;
+const first=startSeq===head.seq?head:await api('/api/state?'+qstr({timeline:D.timeline,seq:startSeq}));
+D.startSol=first.sol;drawTray();await loadMilestones();restartAt(first);
+renderRuntime(D.runtime);setInterval(pollRuntime,8000);
+if(!D.live)toast('Recording',' Playing the chronicle from the start. Use 4x to speed up, or scrub the timeline.');}
+function restartAt(w){const D=DATA;if(D.es){D.es.close();D.es=null;}
+D.queue=[];D.seq=w.seq;D.lastQueued=w.seq;D.t=w.sol*24+w.hour;D.edge=D.t;D.ended=false;D.open.clear();releaseCouncil();
+applyState(w,true);sol=w.sol;hour=w.hour;D.prevSol=sol;drawMarks();D.ready=true;
+const es=new EventSource(D.base+'/api/stream?'+qstr({timeline:D.timeline,since:w.seq}));
+es.onmessage=m=>{let e;try{e=JSON.parse(m.data);}catch(err){return;}if(e.seq<=D.lastQueued)return;D.lastQueued=e.seq;D.queue.push(e);D.edge=Math.max(D.edge,e.sol*24+e.hour);};
+es.addEventListener('head',m=>{D.head=Math.max(D.head,+m.data||0);});D.es=es;}
+const PACE={say:1.25,private:1.35,thought:1.1,proposal:1.5,verdict:1.6,discovery:1.7,birth:1.9,death:1.9,whisper:1.5,earth:1.3};
+function dataTick(dt,dtR){const D=DATA;if(!D.ready)return;const key=e=>e.sol*24+e.hour;
+let due=0;for(let i=0;i<D.queue.length&&i<8;i++){if(key(D.queue[i])<=D.t+1e-6)due++;else break;}
+const edge=D.live?Math.max(D.edge,D.headT):D.edge,boost=D.live?Math.min(8,Math.max(1,(edge-D.t)/1.5)):1;
+if(dt>0&&due<3)D.t=Math.max(D.t,Math.min(D.t+dt*24/DAY*boost,edge));
+if(dt>0)D.gap-=dtR*Math.sqrt(speed*boost);
+let n=0;while(dt>0&&D.queue.length&&key(D.queue[0])<=D.t+1e-6&&D.gap<=0&&n<6){const e=D.queue.shift();n++;try{play(e);}catch(err){console.error(err);}D.seq=Math.max(D.seq,e.seq);D.gap+=PACE[e.kind]||.3;}
+if(D.gap<-1)D.gap=-1;
+sol=Math.floor(D.t/24);hour=D.t-sol*24;if(sol!==D.prevSol){D.prevSol=sol;drawMarks();}
+if(D.R)for(const k in D.R)R[k]+=(D.R[k]-R[k])*Math.min(1,dtR*1.5);
+if(!D.syncing&&(D.needSync||performance.now()-D.lastSync>4000))syncState();
+if(!D.live&&!D.ended&&!D.queue.length&&D.head&&D.seq>=D.head-1&&D.t>=D.edge){D.ended=true;toast('End of the recording',' Scrub back to replay, or nudge the world to write what happens next.');}}
+function syncState(){const D=DATA;D.syncing=true;D.needSync=false;D.lastSync=performance.now();
+api('/api/state?'+qstr({timeline:D.timeline,seq:D.seq})).then(w=>applyState(w,false)).catch(()=>{}).finally(()=>{D.syncing=false;});}
+const SKINS=[['#8d5a3b','#1d1310'],['#e0b090','#6b4a2b'],['#c68a5f','#121212'],['#f0c8a8','#c4622d'],['#a0694a','#2c1a12'],['#b47a50','#4a2416']];
+const hashStr=s=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))|0;return Math.abs(h);};
+const mixHex=(a,b)=>'#'+new T.Color(a).lerp(new T.Color(b),.5).getHexString();
+const memK=sc=>sc.age<16?2+Math.floor(sc.age/4):sc.age>=sc.lifespan*.8?Math.max(2,7-Math.floor((sc.age-sc.lifespan*.8)/2)):8;
+const traitsArr=t=>t?[t.openness,t.conscientiousness,t.extraversion,t.agreeableness,t.neuroticism]:[.5,.5,.5,.5,.5];
+function ensureColonist(sc){let c=P[sc.id];
+if(!c){if(!sc.alive)return null;const par=(sc.parents||[]).map(id=>P[id]).filter(Boolean);const pal=SKINS[hashStr(sc.id)%SKINS.length];
+const skin=par.length>1?mixHex(par[0].skin,par[1].skin):par.length?par[0].skin:pal[0];const hair=par.length?par[hashStr(sc.id)%par.length].hair:pal[1];
+const role=ROLE[sc.role]?sc.role:'settler';const home=B[sc.home]?sc.home:'domeB';const at=par[0]&&!par[0].inside?par[0].pos.clone().add(new T.Vector3(.8,0,.6)):B[home].door.clone();
+c=makeColonist({id:sc.id,name:sc.name,first:sc.short,role,age:Math.round(sc.age),span:sc.lifespan,skin,hair,model:role==='child'?'Small':'Large',k:memK(sc),traits:traitsArr(sc.traits),home,bio:sc.bio||'',born:sc.born_sol},at);
+ring(at.x,at.z,ROLE[role].c,5);DATA.changed=true;}
+if(Math.round(sc.age)!==c.age)DATA.changed=true;
+c.age=Math.round(sc.age);c.span=sc.lifespan;c.k=memK(sc);c.model=sc.age<16?'Small':'Large';c.parents=sc.parents||[];c.children=sc.children||[];c.traits=traitsArr(sc.traits);c.bio=sc.bio||c.bio;REL[c.id]=sc.trust||{};
+if(!sc.alive)killColonist(c);return c;}
+function killColonist(c){if(!people.includes(c))return;scene.remove(c.group);c.tag.remove();if(c.bub){c.bub.el.remove();c.bub=null;}people.splice(people.indexOf(c),1);
+for(const b of Object.values(B))if(b.repairing===c)b.repairing=null;if(pet.owner===c)pet.owner=null;DATA.changed=true;}
+function showWorkshop(done){const w=B.workshop;w.unbuilt=false;w.g.visible=true;if(done){w.constructing=false;w.g.scale.y=1;w.scaff.scale.y=1;w.health=100;}else if(!w.constructing){w.constructing=true;w.g.scale.y=.04;w.health=Math.max(w.health,4);}}
+const drillSide=()=>{const d=B.drill;return d.pos.clone().add(new T.Vector3(-d.dir.z,0,d.dir.x).multiplyScalar(3.2));};
+function applyState(w,snap){const D=DATA;D.world=w;D.head=Math.max(D.head,w.head||0);D.maxSol=Math.max(D.maxSol||0,w.sol);
+const r=w.resources;D.R={o2:r.oxygen,food:r.food,water:r.water,power:r.power,morale:r.morale};if(snap)Object.assign(R,D.R);
+for(const sb of Object.values(w.buildings)){const b=B[sb.id];if(!b)continue;
+if(sb.id==='workshop'){if(sb.built&&(b.unbuilt||b.constructing))showWorkshop(true);else if(!sb.built&&sb.repairing_by&&b.unbuilt)showWorkshop(false);}
+if(!b.unbuilt)b.health=sb.built?sb.health:Math.max(4,sb.health);
+const wk=sb.repairing_by?P[sb.repairing_by]:null;
+if(wk&&people.includes(wk)&&b.repairing!==wk){b.repairing=null;assignRepair(b,wk);}
+if(!sb.repairing_by&&b.repairing&&b.health>=99.5)finishRepair(b,b.repairing);}
+for(const sc of Object.values(w.colonists))ensureColonist(sc);
+if(w.discoveries.includes('algae'))algae=1;
+if(w.discoveries.includes('artifact')&&!artifact.on)makeArtifact(drillSide());
+const pets=Object.entries(w.pets||{});
+if((pets.length||(w.strays||[]).length)&&!pet.on){makePet();const o=pets.length?P[pets[0][1]]:null;const at=o?o.pos:new T.Vector3(4,0,4);pet.pos.set(at.x+1,0,at.z+1);pet.goal=o?null:new T.Vector3(4,0,4);}
+if(pets.length&&pet.on){pet.owner=P[pets[0][1]]||null;if(pet.owner)pet.goal=null;}
+if(snap){const wx=w.weather,hs=DAY/24;stormT=wx.dust_storm_hours*hs;rainT=wx.rain_hours*hs;auroraT=wx.aurora_hours*hs;}
+if(D.changed){D.changed=false;drawRoster();drawAgents();}}
+function gatherCouncil(){const D=DATA;if(D.gathered)return;D.gathered=true;const list=people.filter(c=>c.role!=='child'&&!c.shelter);
+list.forEach((c,i)=>{if(c.inside)exitB(c);c.busy=true;c.working=false;c.status='In council';walkTo(c,seat(i,list.length)).then(()=>faceTo(c,new T.Vector3()));});focus(new T.Vector3(),1.3);
+later(90,()=>{if(DATA.gathered&&!DATA.open.size)releaseCouncil();});}
+function releaseCouncil(){if(!DATA.gathered)return;DATA.gathered=false;release(people.filter(c=>!c.shelter));}
+function effectLabel(e){const nm=id=>P[id]?P[id].first:id;return({repair:'Repair '+(B[e.building]?B[e.building].name:e.building)+(e.worker?' · '+nm(e.worker)+' does the work':''),ration:'Water ration to '+Math.round(e.water*100)+'%',lights:'Essential lights only',build:'Build the '+e.building,law:e.text,child:'A child for '+(e.parents||[]).map(nm).join(' and '),adopt:'Adopt '+e.pet,earth_reply:'Answer Earth',none:'No mechanical effect'})[e.kind]||e.kind;}
+function applyEffectVisual(e){if(e.kind==='adopt'&&pet.on){pet.owner=P[e.owner]||null;pet.goal=null;}
+else if(e.kind==='build'&&B[e.building]===B.workshop)showWorkshop(false);
+else if(e.kind==='law')law(e.text);}
+function startFestival(){festT=34;banner('Festival','Lights, music and a night off');for(const c of people){if(c.inside)exitB(c);c.dance=true;}songOn=true;
+for(let i=0;i<12;i++)later(1+i*1.4,()=>{const a=rnd(0,6.283),r=rnd(5,9);firework(Math.cos(a)*r,Math.sin(a)*r);});
+later(19,()=>{for(const c of people)c.dance=false;songOn=false;});focus(new T.Vector3(),1.3);}
+function logRaw(e){const ev=Object.assign({},e.event||{});delete ev.sol;delete ev.hour;delete ev.type;
+logLines.push(`#${e.seq} ${e.type} ${JSON.stringify(ev).slice(0,150)}`);while(logLines.length>40)logLines.shift();logEl.textContent=logLines.join('\n');logEl.scrollTop=logEl.scrollHeight;}
+const MARK_COLORS={death:'#ff6b5b',birth:'#ff9ec0',discovery:'#ffd166',verdict:'#7ddc84',earth:'#6cc4ff',whisper:'#ff9ec0',system:'#5fe0c0'};
+function addMark(s,text,color){if(MARKS.some(m=>m[0]===s&&m[1]===text))return;MARKS.push([s,text,color]);}
+function milestoneText(m){const e=m.event||{};switch(m.type){case 'weather':return{dust_storm:'Dust storm',rain:'Rain',aurora:'Aurora'}[e.kind]||'Weather';
+case 'colonist_died':return(P[e.colonist]?P[e.colonist].first:e.colonist)+' dies';case 'child_born':return(e.child&&e.child.short)+' is born';
+case 'colonist_joined':return(e.colonist&&e.colonist.short)+' arrives';case 'discovery':return e.title||'Discovery';case 'earth_message':return'Message from Earth';
+case 'proposal_resolved':return'Council vote '+(e.approved?'passes':'fails');case 'structure_completed':return'Workshop built';default:return m.type.replace(/_/g,' ');}}
+async function loadMilestones(){try{const ms=await api('/api/milestones?'+qstr({timeline:DATA.timeline}));
+for(const m of ms){const c=m.type==='colonist_died'?MARK_COLORS.death:m.type==='child_born'?MARK_COLORS.birth:m.type==='discovery'?MARK_COLORS.discovery:m.type==='earth_message'?MARK_COLORS.earth:MARK_COLORS.system;addMark(m.sol,milestoneText(m),c);}drawMarks();}catch(e){}}
+const STAGES={thought:['route','recall','think','act'],reflected:['recall','remember'],spoke:['think','act'],proposal_made:['council'],proposal_resolved:['resolve','remember'],discovery:['resolve','remember'],intent_rejected:['resolve']};
+const who=id=>id&&P[id]&&people.includes(P[id])?P[id]:null;
+function play(e){const D=DATA,ev=e.event||{},c=who(e.actor);logRaw(e);
+if(STAGES[e.type])flow(STAGES[e.type],200);else stage('perceive');if(c)agentOn(c);
+switch(e.type){
+case 'thought':case 'reflected':{if(!c)break;if(c.inside&&!isNight())exitB(c);if(showThoughts&&!c.inside)bubble(c,e.text,'think',2.4+e.text.length/32);msg(c,e.text,{thought:true});
+if(e.type==='thought'){if(e.recalled&&e.recalled.length)recall(c,e.recalled.map(x=>[x[1],x[2]]));D.tokens+=e.tokens||0;if(e.model&&e.model!=='instinct')D.calls++;D.lastKey=e.model||'';if(e.fallback)logLines.push('   fallback to instinct: '+e.fallback.slice(0,120));}break;}
+case 'spoke':{if(!c)break;if(c.inside)exitB(c);const to=who(e.to);
+if(e.kind==='private'){bubble(c,e.text,'pv',2.6+e.text.length/30,to||{first:e.to});msg(c,e.text,{priv:to||{first:e.to}});if(to)packet(c,to,true);}
+else{bubble(c,e.text,'say',2.6+e.text.length/30);msg(c,e.text);}c.talking=true;blip();later(1.6+e.text.length/34,()=>{c.talking=false;});break;}
+case 'proposal_made':{const p=ev.proposal;const by=who(p.by)||{first:p.by,id:p.by};D.props[p.id]=p;D.cards[p.id]=proposal(by,p.title,p.detail||effectLabel(p.effect));D.open.add(p.id);gatherCouncil();break;}
+case 'proposal_resolved':{const a=D.cards[e.proposal],p=D.props[e.proposal];
+if(a){const v=a.querySelector('.votes');for(const[id,yes]of Object.entries(e.votes||{})){const vc=P[id];if(!vc)continue;const s=el('span','vote '+(yes?'y':'n'));s.innerHTML=avatar(vc,20);s.append(document.createTextNode((yes?'Yes':'No')+', '+vc.first));v.append(s);if(people.includes(vc))bubble(vc,yes?'Yes.':'No.','say',1.6);}verdict(a,e.approved,e.text);}
+else{card('',e.approved?'Approved':'Rejected',e.title||'A proposal',e.text);chime(e.approved);}
+if(e.approved&&p)applyEffectVisual(p.effect);addMark(e.sol,'Vote: '+(e.title||'').slice(0,30),e.approved?MARK_COLORS.verdict:MARK_COLORS.death);
+D.open.delete(e.proposal);if(!D.open.size)later(2,()=>{if(!DATA.open.size)releaseCouncil();});D.needSync=true;break;}
+case 'discovery':discover(c||{first:e.actor,id:e.actor},e.text,e.detail||'');if(ev.key==='algae')algae=1;if(c)focus(c.pos,1.6);addMark(e.sol,e.text,MARK_COLORS.discovery);break;
+case 'artifact_found':if(!artifact.on)makeArtifact(drillSide());quakeT=Math.max(quakeT,1);banner('Something under the drill','The bit hit a crystal lattice');focus(artifact.pos,1.6);addMark(e.sol,'Artifact unearthed','#b48cff');break;
+case 'child_born':card('birth','New agent spawned',e.text,e.detail||'');toast('Born',' '+e.text);chime(true);D.needSync=true;addMark(e.sol,e.text+' is born',MARK_COLORS.birth);break;
+case 'colonist_died':card('','A colonist died',e.text,'Their memories stay in the chronicle; the others will remember them.');banner('Loss',e.text);D.needSync=true;addMark(e.sol,e.text,MARK_COLORS.death);break;
+case 'came_of_age':sys('Life',e.text,'#ff9ec0');D.needSync=true;break;
+case 'colonist_joined':podLand();podLeave(20);D.needSync=true;banner('Shuttle inbound','A new colonist is joining');sys('Arrival',e.text,'#f4f1ea');break;
+case 'repair_assigned':{const b=B[ev.building],w=who(ev.worker);if(b&&w&&b.repairing!==w){b.repairing=null;assignRepair(b,w);}sys('Engine',e.text,'#ffd166');if(b)focus(b.pos,1.6);break;}
+case 'building_repaired':case 'structure_completed':{const b=B[ev.building];if(b){if(b.id==='workshop')showWorkshop(true);b.health=100;if(b.repairing)finishRepair(b,b.repairing);}sys('Engine',e.text,'#7ddc84');break;}
+case 'meteor_shower':{banner('Meteor shower','Impacts across the colony');shelterAll(18);(ev.impacts||[]).forEach((im,i)=>{const b=B[im.building];if(b)later(.3+i*.7,()=>launchMeteor(b.pos.clone().add(new T.Vector3(rnd(-1,1),0,rnd(-1,1)))));});
+for(let i=0;i<3;i++)later(.5+i*.9,()=>launchMeteor(new T.Vector3(rnd(-24,24),0,rnd(-24,24))));focus(new T.Vector3(),1);D.needSync=true;sys('Engine',e.text,'#ff6b5b');addMark(e.sol,'Meteor shower',MARK_COLORS.death);break;}
+case 'quake':{banner('Quake',`Magnitude ${ev.magnitude}`);quakeT=4.2;quakeRumble();for(const p of people)p.crouch=4.2;for(let i=0;i<5;i++){const a=rnd(2.6,3.9),r=rnd(10,22);crack(Math.cos(a)*r,Math.sin(a)*r);}crack(B.drill.pos.x+1.5,B.drill.pos.z+1.2);focus(B.drill.pos,1.1);D.needSync=true;sys('Engine',e.text,'#ff6b5b');addMark(e.sol,'Quake',MARK_COLORS.death);break;}
+case 'weather':{const s=(ev.hours||6)*DAY/24;if(ev.kind==='dust_storm'){stormT=s;banner('Dust storm','Solar output is about to collapse');shelterAll(Math.min(s,40));}else if(ev.kind==='rain'){rainT=s;banner('Rain','Water from the sky');}else{auroraT=s;banner('Aurora','Curtains of light over the north ridge');}sys('Planet',e.text,'#6cc4ff');addMark(e.sol,milestoneText({type:'weather',event:ev}),'#6cc4ff');break;}
+case 'resource_shift':{if(/pod/i.test(ev.reason||'')){podLand();podLeave(24);banner('Supply pod','Inbound from orbit');focus(B.pad.pos,1.3);}else if(/festival/i.test(ev.reason||''))startFestival();sys('Engine',e.text,'#ffd166');D.needSync=true;break;}
+case 'earth_message':{sigT=6;const to=who(e.to);card('earth','Earth → '+(to?to.first:'colony'),e.text,e.detail||'');if(to)whisperFx(to);addMark(e.sol,'Message from Earth',MARK_COLORS.earth);break;}
+case 'whisper':{const to=who(e.to);if(to){whisperFx(to);privCard(to,e.text);focus(to.pos,2);}banner('A whisper',`Only ${to?to.first:e.to} heard it`);addMark(e.sol,'A whisper',MARK_COLORS.whisper);break;}
+case 'creature_arrived':if(!pet.on){makePet();const a=rnd(0,6.283);pet.pos.set(Math.cos(a)*34,0,Math.sin(a)*34);pet.goal=new T.Vector3(Math.cos(a)*5.4,0,Math.sin(a)*5.4);focus(pet.goal,1.8);}banner('A stray',e.text);break;
+case 'trust_changed':sys('Trust',e.text,(ev.delta||0)>0?'#7ddc84':'#ff6b5b');break;
+case 'intent_rejected':sys('Engine',e.text,'#ff6b5b');break;
+case 'resource_alarm':toast('Warning',' '+e.text);sys('Alarm',e.text,'#ff6b5b');break;
+case 'sol_started':toast('New sol',' '+e.text);break;
+default:if(e.text)sys('',e.text);}
+drawStats();}
+function renderRuntime(r){if(!r)return;let n=document.getElementById('rt');if(!n){n=el('p','note');n.id='rt';$('#stats').after(n);}
+const rows=(r.keys&&(r.keys['fast/AgentTurn']||Object.values(r.keys)[0]))||[];const ks=rows.map(k=>`${k.key.split(' ')[0]} ${k.calls}${k.failures?' ('+k.failures+' failed)':''}`).join(' · ');
+n.textContent=r.mode==='live'?`Live colony · ${r.mind} · ${r.turns} turns${ks?' · '+ks:''}${r.last_error?' · last error: '+r.last_error.slice(0,90):''}`:'Recording · playing back the chronicle. Nudges are written into it.';}
+function pollRuntime(){api('/api/runtime').then(r=>{DATA.runtime=r;DATA.live=r.mode==='live';renderRuntime(r);return api('/api/state?'+qstr({timeline:DATA.timeline}));})
+.then(h=>{DATA.head=Math.max(DATA.head,h.seq);DATA.headT=h.sol*24+h.hour;if(h.sol>DATA.maxSol){DATA.maxSol=h.sol;drawMarks();}}).catch(()=>{});}
+function seekSol(v){api('/api/state?'+qstr({timeline:DATA.timeline,sol:v})).then(restartAt).catch(err=>toast('Replay',' '+err.message));}
+function seekHead(){api('/api/state?'+qstr({timeline:DATA.timeline})).then(h=>api('/api/state?'+qstr({timeline:DATA.timeline,seq:Math.max(0,h.seq-(DATA.live?12:2))}))).then(restartAt).catch(()=>{});}
+const DATA_ACTS={meteor:{kind:'meteor_shower'},quake:{kind:'quake'},storm:{kind:'dust_storm'},rain:{kind:'rain'},aurora:{kind:'aurora'},pod:{kind:'supply_pod'},
+letter:()=>({kind:'letter',to:selected&&people.includes(selected)?selected.id:undefined}),blueprint:{kind:'blueprint'},order:{kind:'earth_order'},
+rumor:{kind:'whisper',to:'mira',text:'Kai has been skimming power for a secret project.'},idea:()=>({kind:'whisper',to:who('nova')?'nova':'mira',text:'What if the colony threw a festival?'}),
+north:{kind:'whisper',to:'ilya',text:'The signal is close. Someone should go north.'},festival:{kind:'festival'},pet:{kind:'stray'},artifact:{kind:'artifact'}};
+function dataPost(body){return post('/api/interventions',Object.assign({timeline:DATA.timeline},body)).then(r=>{toast('Sent',r.queued?' Queued for the next turn of the live colony.':' Written into the chronicle.');if(DATA.head-DATA.seq>20||!DATA.live)later(.5,seekHead);}).catch(err=>toast('Refused',' '+err.message));}
+function dataAct(ic){const spec=DATA_ACTS[ic];if(!spec){toast('Not yet',' This one only exists in the scripted demo.');return;}dataPost(typeof spec==='function'?spec():spec);}
+let forkN=0;
+function dataFork(){const name='fork-'+Date.now().toString(36).slice(-5)+(++forkN);const at=DATA.seq;
+post('/api/fork',{timeline:DATA.timeline,seq:at,name,run:DATA.live}).then(r=>{addMark(sol,'Fork '+name,'#ffd166');DATA.timeline=name;toast('Fork',` ${name} branches at event ${at}.${r.running?' The live colony now continues on it.':' Nudge it to see a different history.'}`);
+return api('/api/state?'+qstr({timeline:name}));}).then(restartAt).catch(err=>toast('Fork',' '+err.message));}
+function dataProfile(c){const D=DATA;api('/api/colonists/'+c.id+'/memories?'+qstr({timeline:D.timeline,k:10})).then(r=>{MEM[c.id]=r.memories.map((m,i)=>[m.sol,m.text,.5+i*.01]);c.k=r.memory_k;}).catch(()=>{})
+.finally(()=>{const sc=D.world&&D.world.colonists[c.id];if(sc){REL[c.id]=sc.trust||{};c.traits=traitsArr(sc.traits);c.bio=sc.bio||c.bio;}
+QA[c.id]=[['What do you remember most?',null],['Who do you trust here?',null],['What worries you right now?',null]];c._fresh=true;openProfile(c);});}
+function dataAsk(c,q,chat){chat.append(el('div','q',q));const d=el('div','a','…');chat.append(d);prof.scrollTop=prof.scrollHeight;flow(['recall','think','act']);agentOn(c);
+post('/api/colonists/'+c.id+'/ask',{question:q,timeline:DATA.timeline}).then(r=>{d.textContent='';type(d,r.answer,60);recall(c,(r.recalled||[]).map(m=>[m.text,m.score]));
+bubble(c,r.answer.length>90?r.answer.slice(0,88)+'…':r.answer,'say',5);prof.scrollTop=prof.scrollHeight;}).catch(err=>{d.textContent='(no answer: '+err.message+')';});}
+
 /* ---------- boot ---------- */
 const spawn=[['ada',B.cmd],['kai',B.o2],['ilya',B.lab],['mira',B.greenhouse],['teo',null]];
 for(const d of SEED){const s=spawn.find(x=>x[0]===d.id)[1];const at=s?workSpot(s):ringPt(1.2,3.2);const c=makeColonist(d,at);if(s){faceTo(c,s.pos);c.working=d.id!=='ada';c.status=(c.working?'Working at ':'At ')+s.name;}else c.status='Resting on the plaza';c.waitT=rnd(4,9);}
@@ -1538,7 +1697,7 @@ if(document.fonts&&document.fonts.load)document.fonts.load('700 32px "Chakra Pet
 drawRoster();drawAgents();drawMarks();drawHUD();drawStats();
 sys('Historian','Previously: on Sol 188 Kai\'s generator patch failed. Water has been rationed since Sol 201. Tonight the seal cracked again.','#c9a7ff');
 for(const l of['#51340 SolStarted {"sol":214}','#51362 SnapshotWritten {"every_ticks":500}','#51377 ColonistsPerceived {"agents":5}'])logLines.push(l);logEl.textContent=logLines.join('\n');
-queue(opening);
+detectAPI().then(cfg=>{if(cfg)startData(cfg).catch(err=>{console.error(err);DATA.on=false;toast('Offline','Could not load the chronicle; playing the scripted demo.');queue(opening);});else queue(opening);});
 let last=performance.now(),first=true;
 function frame(now){const dtR=Math.min(.05,Math.max(0,(now-last)/1000))||0;last=now;const dt=(paused||replay)?0:dtR*speed;simT+=dt;
 try{camUpdate(dtR);update(dt,dtR);labelsUpdate();renderer.render(scene,cam);}catch(e){console.error(e);}
