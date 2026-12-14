@@ -226,6 +226,7 @@ class WorldState(BaseModel):
     proposals: dict[str, Proposal] = Field(default_factory=dict)
     discoveries: list[str] = Field(default_factory=list)
     pets: dict[str, str] = Field(default_factory=dict)
+    strays: list[str] = Field(default_factory=list)
 
     def living(self) -> list[Colonist]:
         return [c for c in self.colonists.values() if c.alive]

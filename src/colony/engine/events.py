@@ -44,6 +44,12 @@ class StructureCompleted(_Event):
     building: str
 
 
+class RepairAssigned(_Event):
+    type: Literal["repair_assigned"] = "repair_assigned"
+    building: str
+    worker: str
+
+
 class ResourceAlarm(_Event):
     type: Literal["resource_alarm"] = "resource_alarm"
     resource: str
@@ -196,6 +202,7 @@ Event = Annotated[
     | SolStarted
     | BuildingRepaired
     | StructureCompleted
+    | RepairAssigned
     | ResourceAlarm
     | ColonistDied
     | CameOfAge
@@ -251,6 +258,8 @@ def _apply_effect(world: WorldState, effect: Effect) -> None:
             world.laws.append(effect.text)
         case "adopt":
             world.pets[effect.pet] = effect.owner
+            if effect.pet in world.strays:
+                world.strays.remove(effect.pet)
             world.resources.morale = _clamp(world.resources.morale + 6)
         case "earth_reply":
             world.resources.water = _clamp(world.resources.water - 8 * effect.fraction)
@@ -289,8 +298,11 @@ def apply(world: WorldState, event: Event) -> WorldState:
         case ResourceShift(changes=changes):
             for name, delta in changes.items():
                 setattr(w.resources, name, _clamp(getattr(w.resources, name) + delta))
-        case CreatureArrived():
-            pass  # becomes a pet only if the council adopts it
+        case CreatureArrived(name=name):
+            if name not in w.strays and name not in w.pets:
+                w.strays.append(name)
+        case RepairAssigned(building=bid, worker=who):
+            w.buildings[bid].repairing_by = who
         case ArtifactFound():
             if "artifact" not in w.discoveries:
                 w.discoveries.append("artifact")
@@ -318,6 +330,10 @@ def apply(world: WorldState, event: Event) -> WorldState:
             w.resources.morale = _clamp(w.resources.morale + 8)
         case _ if isinstance(event, NARRATIVE_ONLY):
             pass
+        case EarthMessage(kind="blueprint", text=text):
+            key = "blueprint:workshop" if "workshop" in text.lower() else "blueprint:unknown"
+            if key not in w.discoveries:
+                w.discoveries.append(key)
         case EarthMessage():
             pass
         case _:
