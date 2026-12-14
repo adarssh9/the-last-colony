@@ -149,6 +149,14 @@ class Thought(_Event):
     text: str
 
 
+class Reflected(_Event):
+    """An insight an agent drew from its own memories."""
+
+    type: Literal["reflected"] = "reflected"
+    colonist: str
+    text: str
+
+
 class ProposalMade(_Event):
     type: Literal["proposal_made"] = "proposal_made"
     proposal: Proposal
@@ -217,6 +225,7 @@ Event = Annotated[
     | ColonistJoined
     | Spoke
     | Thought
+    | Reflected
     | ProposalMade
     | VoteCast
     | ProposalResolved
@@ -229,7 +238,7 @@ Event = Annotated[
 
 EventAdapter: TypeAdapter[Event] = TypeAdapter(Event)
 
-NARRATIVE_ONLY = (Spoke, Thought, Whisper, SolStarted, ResourceAlarm, IntentRejected)
+NARRATIVE_ONLY = (Spoke, Thought, Reflected, Whisper, SolStarted, ResourceAlarm, IntentRejected)
 
 
 def _clamp(v: float, lo: float = 0.0, hi: float = 100.0) -> float:

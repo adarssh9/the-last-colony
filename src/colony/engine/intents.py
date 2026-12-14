@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from .events import (
+    Discovery,
     Event,
     IntentRejected,
     ProposalMade,
@@ -53,6 +54,29 @@ class RepairIntent(BaseModel):
     building: str
 
 
+RESEARCH = {
+    "algae": (
+        "biochemistry",
+        0.7,
+        None,
+        "Algae can breathe for us",
+        "The greenhouse vats can cover about a third of oxygen demand on light we already pay for.",
+    ),
+    "artifact_study": (
+        "research",
+        0.6,
+        "artifact",
+        "A crystal lattice that keeps time",
+        "It pulses on a 41-minute cycle, the same period as the north signal.",
+    ),
+}
+
+
+class ResearchIntent(BaseModel):
+    kind: Literal["research"] = "research"
+    topic: Literal["algae", "artifact_study"]
+
+
 class FeelIntent(BaseModel):
     """A shift in how much this colonist trusts another."""
 
@@ -63,7 +87,7 @@ class FeelIntent(BaseModel):
 
 
 Intent = Annotated[
-    SayIntent | ProposeIntent | VoteIntent | RepairIntent | FeelIntent,
+    SayIntent | ProposeIntent | VoteIntent | RepairIntent | ResearchIntent | FeelIntent,
     Field(discriminator="kind"),
 ]
 
@@ -171,6 +195,15 @@ def resolve(world: WorldState, who: str, intent: Intent) -> list[Event]:
             if not _can_repair(world, who):
                 return no("not qualified to repair")
             return [RepairAssigned(building=bid, worker=who)]
+        case ResearchIntent(topic=topic):
+            skill, level, needs, title, detail = RESEARCH[topic]
+            if topic in world.discoveries:
+                return no("nothing new to learn there")
+            if needs and needs not in world.discoveries:
+                return no(f"there is no {needs} to study")
+            if me.skills.get(skill, 0) < level:
+                return no(f"needs {skill} skill of at least {level}")
+            return [Discovery(by=who, key=topic, title=title, detail=detail)]
         case FeelIntent(target=t) if t == who or t not in world.colonists:
             return no(f"cannot feel anything about {t!r}")
         case FeelIntent():

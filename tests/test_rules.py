@@ -138,3 +138,15 @@ def test_agent_turn_schema_is_strict():
     assert isinstance(turn.intents[1], FeelIntent)
     with pytest.raises(ValueError):
         AgentTurn.model_validate({"thought": "x", "intents": [{"kind": "launch_missiles"}]})
+
+
+def test_research_is_grounded_in_skills_and_world():
+    from colony.engine.intents import ResearchIntent
+
+    world = seed_world()
+    assert resolve(world, "mira", ResearchIntent(topic="algae"))[0].type == "intent_rejected"
+    found = resolve(world, "ilya", ResearchIntent(topic="algae"))
+    assert found[0].type == "discovery"
+    world = fold(world, found)
+    assert resolve(world, "ilya", ResearchIntent(topic="algae"))[0].type == "intent_rejected"
+    assert "no artifact" in resolve(world, "ilya", ResearchIntent(topic="artifact_study"))[0].reason
