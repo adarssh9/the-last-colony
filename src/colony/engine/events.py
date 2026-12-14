@@ -144,9 +144,15 @@ class Spoke(_Event):
 
 
 class Thought(_Event):
+    """A private thought, with how it was produced (for the glass box)."""
+
     type: Literal["thought"] = "thought"
     colonist: str
     text: str
+    model: str | None = None
+    tokens: int = 0
+    recalled: list[tuple[int, str, float]] = Field(default_factory=list)
+    fallback: str | None = None
 
 
 class Reflected(_Event):

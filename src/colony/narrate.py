@@ -36,7 +36,13 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
         case "spoke":
             return out("say", e.text, actor=e.speaker, channel=e.channel)
         case "thought":
-            return out("thought", e.text, actor=e.colonist)
+            how = {
+                "model": e.model,
+                "tokens": e.tokens,
+                "recalled": e.recalled,
+                "fallback": e.fallback,
+            }
+            return out("thought", e.text, actor=e.colonist, **how)
         case "reflected":
             return out("thought", e.text, actor=e.colonist, reflection=True)
         case "whisper":

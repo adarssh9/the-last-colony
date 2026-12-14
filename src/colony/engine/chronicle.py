@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +61,46 @@ MILESTONE_TYPES = {
 }
 
 
+class _Rows(list):
+    def fetchone(self):
+        return self[0] if self else None
+
+    def fetchall(self):
+        return list(self)
+
+
+class LockedDB:
+    """One SQLite connection shared safely by threads (agents think in parallel).
+
+    Every statement runs under a re-entrant lock and its rows are fetched before
+    the lock is released. Using it as a context manager holds the lock for a
+    whole transaction.
+    """
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._lock = threading.RLock()
+
+    def execute(self, sql: str, args: tuple | list = ()) -> _Rows:
+        with self._lock:
+            return _Rows(self._conn.execute(sql, args).fetchall())
+
+    def executescript(self, sql: str) -> None:
+        with self._lock:
+            self._conn.executescript(sql)
+
+    def __enter__(self) -> LockedDB:
+        self._lock.acquire()
+        self._conn.__enter__()
+        return self
+
+    def __exit__(self, *exc) -> bool | None:
+        try:
+            return self._conn.__exit__(*exc)
+        finally:
+            self._lock.release()
+
+
 @dataclass(frozen=True)
 class Stored:
     """An event as recorded: its position in history and when it happened."""
@@ -74,7 +115,10 @@ class Chronicle:
     def __init__(self, path: str | Path = ":memory:") -> None:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        conn = sqlite3.connect(str(path), check_same_thread=False, timeout=10)
+        if path != ":memory:":
+            conn.execute("PRAGMA journal_mode=WAL")  # readers never block the writer
+        self.db = LockedDB(conn)
         self.db.executescript(SCHEMA)
         self._open: dict[str, Timeline] = {}
 
@@ -125,7 +169,7 @@ class Timeline:
         self._head: WorldState | None = None
 
     @property
-    def db(self) -> sqlite3.Connection:
+    def db(self) -> LockedDB:
         return self.chronicle.db
 
     def _lineage(self, until: int | None = None) -> list[tuple[str, int, int | None]]:
@@ -197,11 +241,13 @@ class Timeline:
 
     @property
     def head(self) -> WorldState:
-        if self._head is None:
-            last = self.db.execute(
-                "SELECT MAX(seq) FROM events WHERE timeline = ?", (self.name,)
-            ).fetchone()[0]
-            self._head = self.state_at(last if last is not None else self.fork_seq)
+        """The latest state, refreshed if another writer has appended since."""
+        last = self.db.execute(
+            "SELECT MAX(seq) FROM events WHERE timeline = ?", (self.name,)
+        ).fetchone()[0]
+        last = last if last is not None else self.fork_seq
+        if self._head is None or self._head.seq != last:
+            self._head = self.state_at(last)
         return self._head
 
     def record(self, event: Event) -> Stored:

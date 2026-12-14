@@ -127,8 +127,23 @@ def cmd_serve(args) -> None:
     import uvicorn
 
     from .api.app import create_app
+    from .api.live import LiveColony
 
-    uvicorn.run(create_app(args.db), host=args.host, port=args.port)
+    live = None
+    if args.live:
+        mind = choose_mind(args.offline)
+        live = LiveColony(args.db, args.timeline, mind=mind, turn_seconds=args.turn_seconds)
+        live.start()
+        print(
+            f"Colony is live on '{args.timeline}' with {mind.name}, "
+            f"a turn every {args.turn_seconds}s."
+        )
+    app = create_app(args.db, allow_interventions=not args.read_only, live=live)
+    try:
+        uvicorn.run(app, host=args.host, port=args.port)
+    finally:
+        if live:
+            live.stop()
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -171,6 +186,10 @@ def main(argv: list[str] | None = None) -> None:
     srv = sub.add_parser("serve", help="run the API and frontend")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8000)
+    srv.add_argument("--live", action="store_true", help="keep the colony living while serving")
+    srv.add_argument("--offline", action="store_true", help="with --live: instinct only, no keys")
+    srv.add_argument("--turn-seconds", type=float, default=6.0, help="with --live: pace of turns")
+    srv.add_argument("--read-only", action="store_true", help="refuse visitor interventions")
     srv.set_defaults(fn=cmd_serve)
 
     if hasattr(sys.stdout, "reconfigure"):

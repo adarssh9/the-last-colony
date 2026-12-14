@@ -1,10 +1,12 @@
 """HTTP API: the frontend's window into the chronicle.
 
 Reads never call a model: state, events and replays are rebuilt from history.
-The only writes are forks and interventions, which become events like
-everything else.
+Writes (forks, interventions) become events like everything else. With a live
+runner attached, interventions are queued into the running season.
 
-    uv run colony serve            # http://127.0.0.1:8000
+    uv run colony serve                    # play recordings
+    uv run colony serve --live --offline   # keep the colony living on instinct
+    uv run colony serve --live             # keep it living with language models
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -20,11 +23,15 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .. import __version__
+from ..agents.interview import interview
 from ..agents.memory import MemoryBank
 from ..engine import interventions as iv
 from ..engine.chronicle import Chronicle, Timeline
+from ..engine.events import Event, EventAdapter
+from ..engine.models import WorldState
 from ..engine.world import seed_world
 from ..narrate import line
+from .live import LiveColony
 
 FRONTEND = Path(__file__).resolve().parents[3] / "frontend" / "index.html"
 NAME = r"^[a-z0-9][a-z0-9-]{1,31}$"
@@ -35,6 +42,7 @@ class ForkRequest(BaseModel):
     name: str = Field(pattern=NAME)
     seq: int | None = None
     sol: int | None = None
+    run: bool = False
 
 
 class InterventionRequest(BaseModel):
@@ -45,7 +53,29 @@ class InterventionRequest(BaseModel):
     name: str | None = Field(default=None, max_length=18)
 
 
-def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = True) -> FastAPI:
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=240)
+    timeline: str = "main"
+
+
+def builder_for(req: InterventionRequest) -> Callable[[WorldState], Event]:
+    """Turn a request into a function that builds the event against a given world."""
+    if req.kind == "whisper":
+        return lambda w: iv.whisper(w, req.to or "", req.text or "")
+    if req.kind == "letter":
+        return lambda w: iv.letter(w, req.to)
+    if req.kind == "settler":
+        return lambda w: iv.settler(w, req.name or "Settler", req.text or "")
+    if req.kind in iv.CATALOG:
+        return iv.CATALOG[req.kind][1]
+    raise HTTPException(400, f"unknown intervention {req.kind!r}")
+
+
+def create_app(
+    db: str | Path = "runs/colony.db",
+    allow_interventions: bool = True,
+    live: LiveColony | None = None,
+) -> FastAPI:
     app = FastAPI(title="The Last Colony", version=__version__)
     write_lock = threading.Lock()
     memories: dict[str, tuple[int, MemoryBank]] = {}
@@ -60,18 +90,40 @@ def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = Tr
         except KeyError as exc:
             raise HTTPException(404, f"no timeline {name!r}") from exc
 
-    def entries(tl: Timeline, since: int, limit: int) -> list[dict[str, Any]]:
+    def entries(tl: Timeline, since: int, limit: int) -> tuple[list[dict[str, Any]], int]:
+        """Feed entries after `since`, and the last event seq that was scanned."""
         world = tl.head
-        out = []
-        for stored in tl.events(since=since)[:limit]:
+        out: list[dict[str, Any]] = []
+        last = since
+        for stored in tl.events(since=since):
+            if len(out) >= limit:
+                break
+            last = stored.seq
             entry = line(world, stored)
             if entry:
+                entry["event"] = json.loads(EventAdapter.dump_json(stored.event))
                 out.append(entry)
-        return out
+        return out, last
+
+    def bank_for(name: str, tl: Timeline) -> MemoryBank:
+        head = tl.head
+        cached = memories.get(name)
+        if cached is None or cached[0] != head.seq:
+            bank = MemoryBank()
+            bank.seed(seed_world(head.seed))
+            bank.catch_up(tl)
+            memories[name] = (head.seq, bank)
+        return memories[name][1]
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"ok": True, "version": __version__}
+
+    @app.get("/api/runtime")
+    def runtime() -> dict[str, Any]:
+        if live is None:
+            return {"mode": "recording", "interventions": allow_interventions}
+        return {**live.status(), "interventions": allow_interventions}
 
     @app.get("/api/timelines")
     def timelines() -> list[dict]:
@@ -84,15 +136,17 @@ def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = Tr
         sol: int | None = None,
     ) -> JSONResponse:
         tl = timeline(timeline_name)
+        head = tl.head
         if seq is not None:
-            world = tl.state_at(seq)
+            world = tl.state_at(min(seq, head.seq))
         elif sol is not None:
             world = tl.state_at_sol(sol)
         else:
-            world = tl.head
+            world = head
         body = world.model_dump(mode="json")
         body["stamp"] = world.stamp
-        body["replay"] = world.seq != tl.head.seq
+        body["head"] = head.seq
+        body["replay"] = world.seq != head.seq
         return JSONResponse(body)
 
     @app.get("/api/events")
@@ -102,7 +156,8 @@ def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = Tr
         limit: int = Query(500, ge=1, le=5000),
     ) -> dict[str, Any]:
         tl = timeline(timeline_name)
-        return {"head": tl.head.seq, "events": entries(tl, since, limit)}
+        found, last = entries(tl, since, limit)
+        return {"head": tl.head.seq, "last": last, "events": found}
 
     @app.get("/api/stream")
     async def stream(
@@ -116,13 +171,13 @@ def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = Tr
             cursor = since
             while True:
                 tl = timeline(timeline_name)
-                batch = entries(tl, cursor, 500)
-                cursor = max(cursor, tl.head.seq) if not batch else batch[-1]["seq"]
+                batch, cursor = entries(tl, cursor, 500)
+                head = tl.head.seq
                 for entry in batch:
                     yield f"id: {entry['seq']}\ndata: {json.dumps(entry)}\n\n"
+                yield f"event: head\ndata: {head}\n\n"
                 if once:
                     return
-                yield ": keep-alive\n\n"
                 await asyncio.sleep(1.0)
 
         return StreamingResponse(feed(), media_type="text/event-stream")
@@ -142,13 +197,7 @@ def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = Tr
         world = tl.head
         if cid not in world.colonists:
             raise HTTPException(404, f"no colonist {cid!r}")
-        cached = memories.get(timeline_name)
-        if cached is None or cached[0] != world.seq:
-            bank = MemoryBank()
-            bank.seed(seed_world(world.seed))
-            bank.catch_up(tl)
-            memories[timeline_name] = (world.seq, bank)
-        bank = memories[timeline_name][1]
+        bank = bank_for(timeline_name, tl)
         agent = world.colonists[cid]
         found = bank.recall(agent, q, world, k=k) if q else bank.recent(cid, k)
         return {
@@ -159,6 +208,16 @@ def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = Tr
             ],
         }
 
+    @app.post("/api/colonists/{cid}/ask")
+    def ask(cid: str, req: AskRequest) -> dict[str, Any]:
+        tl = timeline(req.timeline)
+        world = tl.head
+        agent = world.colonists.get(cid)
+        if agent is None or not agent.alive:
+            raise HTTPException(404, f"no living colonist {cid!r}")
+        mind = live.mind if live is not None else None
+        return interview(agent, world, bank_for(req.timeline, tl), req.question, mind)
+
     @app.post("/api/fork")
     def fork(req: ForkRequest) -> dict[str, Any]:
         src = timeline(req.timeline)
@@ -166,32 +225,36 @@ def create_app(db: str | Path = "runs/colony.db", allow_interventions: bool = Tr
         with write_lock:
             try:
                 alt = Chronicle(db).fork(req.timeline, seq, req.name)
-            except (ValueError, Exception) as exc:
+            except Exception as exc:
                 raise HTTPException(400, str(exc)) from exc
-        return {"name": req.name, "from": req.timeline, "seq": seq, "stamp": alt.head.stamp}
+        running = False
+        if req.run and live is not None:
+            live.switch(req.name)
+            running = True
+        return {
+            "name": req.name,
+            "from": req.timeline,
+            "seq": seq,
+            "stamp": alt.head.stamp,
+            "running": running,
+        }
 
     @app.post("/api/interventions")
     def intervene(req: InterventionRequest) -> dict[str, Any]:
         if not allow_interventions:
             raise HTTPException(403, "interventions are off; this colony is a recording")
         tl = timeline(req.timeline)
-        world = tl.head
+        build = builder_for(req)
         try:
-            if req.kind == "whisper":
-                event = iv.whisper(world, req.to or "", req.text or "")
-            elif req.kind == "letter":
-                event = iv.letter(world, req.to)
-            elif req.kind == "settler":
-                event = iv.settler(world, req.name or "Settler", req.text or "")
-            elif req.kind in iv.CATALOG:
-                event = iv.CATALOG[req.kind][1](world)
-            else:
-                raise HTTPException(400, f"unknown intervention {req.kind!r}")
+            event = build(tl.head)  # validate now, against the latest world
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+        if live is not None and live.timeline == req.timeline:
+            live.submit(build)
+            return {"queued": True, "type": event.type}
         with write_lock:
             stored = tl.record(event)
-        return {"seq": stored.seq, "entry": line(tl.head, stored)}
+        return {"queued": False, "seq": stored.seq, "entry": line(tl.head, stored)}
 
     @app.get("/", include_in_schema=False)
     def index():

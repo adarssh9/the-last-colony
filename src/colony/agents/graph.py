@@ -184,7 +184,8 @@ def act(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
     for d in sorted(state.get("decisions", []), key=lambda d: order.get(d["agent"], 99)):
         who, turn = d["agent"], AgentTurn.model_validate(d["turn"])
         if turn.thought:
-            tl.record(thought_event(who, turn.thought))
+            how = {k: d.get(k) for k in ("model", "tokens", "recalled", "fallback")}
+            tl.record(thought_event(who, turn.thought, **how))
         for intent in turn.intents:
             for event in resolve(tl.head, who, intent):
                 tl.record(event)

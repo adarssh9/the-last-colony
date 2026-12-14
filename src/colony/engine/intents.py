@@ -321,5 +321,6 @@ def resolve(world: WorldState, who: str, intent: Intent) -> list[Event]:
     return no("unknown intent")
 
 
-def think(who: str, text: str) -> Thought:
-    return Thought(colonist=who, text=text.strip()[:400])
+def think(who: str, text: str, **how) -> Thought:
+    """A thought event. Keyword arguments may carry model, tokens, recalled, fallback."""
+    return Thought(colonist=who, text=text.strip()[:400], **how)
