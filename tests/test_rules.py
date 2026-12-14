@@ -150,3 +150,43 @@ def test_research_is_grounded_in_skills_and_world():
     world = fold(world, found)
     assert resolve(world, "ilya", ResearchIntent(topic="algae"))[0].type == "intent_rejected"
     assert "no artifact" in resolve(world, "ilya", ResearchIntent(topic="artifact_study"))[0].reason
+
+
+def test_model_slips_are_forgiven():
+    turn = AgentTurn.model_validate(
+        {
+            "thought": "x" * 900,
+            "intents": [
+                {"kind": "speak", "text": "Hold on."},
+                {"kind": "whisper", "to": "Kai", "text": "Between us."},
+                {
+                    "kind": "propose",
+                    "title": "Repair Oxygen Plant",
+                    "effect": {"kind": "repair", "building": "Oxygen plant", "worker": "Kai"},
+                },
+                {"kind": "feel", "target": "kai", "delta": 0.1, "reason": "fourth intent"},
+            ],
+        }
+    )
+    assert len(turn.thought) == 400 and len(turn.intents) == 3
+    assert turn.intents[1].channel == "private"
+    world = seed_world()
+    assert resolve(world, "ada", turn.intents[1])[0].to == "kai"
+    made = resolve(world, "ada", turn.intents[2])[0]
+    assert made.type == "proposal_made"
+    assert (made.proposal.effect.building, made.proposal.effect.worker) == ("o2", "kai")
+
+
+def test_duplicate_proposals_and_busy_repairs_are_refused():
+    from colony.engine.models import RepairEffect
+
+    world = seed_world()
+    ration = ProposeIntent(title="Ration", effect=RationEffect(water=0.8))
+    world = fold(world, resolve(world, "ada", ration))
+    more = ProposeIntent(title="Ration more", effect=RationEffect(water=0.7))
+    again = resolve(world, "mira", more)
+    assert "already proposed" in again[0].reason
+
+    world = fold(world, resolve(world, "kai", RepairIntent(building="o2")))
+    repair = ProposeIntent(title="Fix O2", effect=RepairEffect(building="o2", worker="kai"))
+    assert "already being repaired" in resolve(world, "ada", repair)[0].reason

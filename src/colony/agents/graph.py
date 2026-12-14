@@ -156,6 +156,8 @@ def think(payload: dict, runtime: Runtime[Colony]) -> dict[str, Any]:
     agent = world.colonists[payload["agent"]]
     recalled = ctx.memory.recall(agent, _query(world, agent.id), world)
     recent = ctx.memory.recent(agent.id, 6)
+    refused = [m for m in ctx.memory.recent(agent.id, 40) if m.text.startswith("I couldn't")][-3:]
+    recent = refused + [m for m in recent if m not in refused]
     fallback = None
     try:
         decision = ctx.mind.decide(agent, world, recalled, recent)
