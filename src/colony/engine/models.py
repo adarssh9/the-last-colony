@@ -142,6 +142,7 @@ class Planet(BaseModel):
     last_stir: float | None = None  # colony clock, in hours, of the last thing that happened
     recent: list[str] = Field(default_factory=list)  # the storyteller's last few choices
     told: list[str] = Field(default_factory=list)  # one-time stories already told
+    seen: list[str] = Field(default_factory=list)  # trouble lived through, which opens research
 
 
 # Effects are what an approved proposal does to the world. The council can only

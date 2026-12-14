@@ -143,7 +143,8 @@ def plain(entry: dict[str, Any], world: WorldState) -> str:
         case "verdict":
             return f"{stamp} VOTE on '{entry['title']}': {entry['text']}"
         case "discovery":
-            return f"{stamp} DISCOVERY by {who}: {entry['text']}"
+            by = f" by {who}" if who else ""
+            return f"{stamp} DISCOVERY{by}: {entry['text']}"
         case "birth":
             return f"{stamp} BORN: {entry['text']}. {entry.get('detail', '')}"
         case "whisper":

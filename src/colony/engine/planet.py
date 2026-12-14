@@ -143,7 +143,7 @@ def options(world: WorldState) -> dict[str, tuple[str, float]]:
     out: dict[str, tuple[str, float]] = {}
     if not in_danger(world):
         for kind, base in TESTS.items():
-            out[kind] = ("test", base * 2 * c)
+            out[kind] = ("test", base * 2 * c * (_wear_odds(world) if kind == "breakdown" else 1))
     for kind, base in GIFTS.items():
         out[kind] = ("gift", base * (0.3 + 2 * (1 - c)))
     for kind, base in STORIES.items():
@@ -162,6 +162,11 @@ def options(world: WorldState) -> dict[str, tuple[str, float]]:
     return {
         k: (mood, w * (REPEAT if k in world.planet.recent else 1.0)) for k, (mood, w) in out.items()
     }
+
+
+def _wear_odds(world: WorldState) -> float:
+    """Machine listening catches failures early: breakdowns come half as often."""
+    return 0.5 if "machine_listening" in world.discoveries else 1.0
 
 
 def breakdown(world: WorldState, rng: random.Random) -> Breakdown:

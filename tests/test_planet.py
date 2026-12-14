@@ -4,7 +4,16 @@ from colony.agents.perception import perceive
 from colony.agents.prompts import briefing
 from colony.engine import planet, seed_world
 from colony.engine.chronicle import Chronicle, Stored
-from colony.engine.events import Breakdown, EarthMessage, PlanetStirred, ResourceShift, apply
+from colony.engine.events import (
+    ArtifactFound,
+    Breakdown,
+    Discovery,
+    EarthMessage,
+    PlanetStirred,
+    ResourceShift,
+    apply,
+)
+from colony.engine.intents import AgentTurn, ResearchIntent, resolve
 from colony.engine.models import WorldState
 from colony.engine.rng import stream
 from colony.narrate import line
@@ -175,3 +184,49 @@ def test_words_that_cancel_out_still_make_a_usable_query():
     for text in ("Solar array", "the and of", ""):
         v = embed(text)
         assert abs(sum(x * x for x in v) - 1) < 1e-9
+
+
+def test_colonists_know_who_can_study_what_the_planet_brought():
+    world = apply(seed_world(), Discovery(by="ilya", key="algae", title="Algae"))
+    world = apply(world, ArtifactFound(near="drill"))
+    kai, ilya = world.colonists["kai"], world.colonists["ilya"]
+    assert "Open research: artifact_study" in briefing(kai, world, [], [])
+    assert "(needs research 0.6; ilya can)" in briefing(kai, world, [], [])
+    assert "(needs research 0.6; you can)" in briefing(ilya, world, [], [])
+    assert "nothing more to research" not in briefing(ilya, world, [], [])
+
+    turn = AgentTurn.model_validate(
+        {"thought": "x", "intents": [{"kind": "study", "topic": "the crystal"}]}
+    )
+    assert turn.intents[0].topic == "artifact_study"
+    (refused,) = resolve(world, "kai", turn.intents[0])
+    assert refused.reason == "needs research skill of at least 0.6; ilya could"
+    again = ResearchIntent(topic="algae")
+    (refused,) = resolve(world, "ilya", again)
+    assert refused.reason == (
+        "algae is already understood; still open to research: artifact_study, cold_tomatoes"
+    )
+    (found,) = resolve(world, "ilya", turn.intents[0])
+    assert found.type == "discovery" and found.key == "artifact_study"
+
+
+def test_what_the_colony_learns_changes_how_it_lives():
+    from colony.engine.events import TimePassed
+
+    def after(learned: list[str], storm: bool = False) -> WorldState:
+        w = seed_world()
+        w.hour = 12.0
+        w.discoveries += learned
+        w.weather.dust_storm_hours = 10 if storm else 0
+        return apply(w, TimePassed(hours=1))
+
+    base, stormy = after([]), after([], storm=True)
+    assert after(["storm_reading"], storm=True).resources.power > stormy.resources.power
+    assert after(["deep_ice"]).resources.water > base.resources.water
+    assert after(["cold_tomatoes"]).resources.food > base.resources.food
+    assert after(["north_signal"]).resources.morale > base.resources.morale
+
+    world = calm(seed_world(), 100)
+    wear = planet.options(world)["breakdown"][1]
+    world.discoveries.append("machine_listening")
+    assert planet.options(world)["breakdown"][1] == wear / 2

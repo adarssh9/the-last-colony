@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from ..engine.intents import (
+    RESEARCH_HINTS,
     AgentTurn,
     FeelIntent,
     ProposeIntent,
@@ -19,6 +20,8 @@ from ..engine.intents import (
     ResearchIntent,
     SayIntent,
     VoteIntent,
+    open_research,
+    researchers,
 )
 from ..engine.models import (
     AdoptEffect,
@@ -148,12 +151,15 @@ class RuleMind:
             thought = (
                 "The algae in vat 3 doubled once. If they can do that, they can breathe for us."
             )
-        elif (
-            "artifact" in world.discoveries
-            and "artifact_study" not in world.discoveries
-            and agent.skills.get("research", 0) >= 0.6
+        elif len(intents) < 3 and (
+            mine := [
+                t
+                for t in open_research(world)
+                if t != "algae" and agent.id in researchers(world, t)
+            ]
         ):
-            intents.append(ResearchIntent(topic="artifact_study"))
+            intents.append(ResearchIntent(topic=mine[0]))
+            thought = f"Time to work out {RESEARCH_HINTS[mine[0]]}."
 
         if agent.role == Role.COMMANDER and len(intents) < 3:
             kinds = {p.effect.kind for p in open_props}

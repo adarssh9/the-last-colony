@@ -141,6 +141,7 @@ def test_agent_turn_schema_is_strict():
 
 
 def test_research_is_grounded_in_skills_and_world():
+    from colony.engine.events import WeatherChange
     from colony.engine.intents import ResearchIntent
 
     world = seed_world()
@@ -149,7 +150,16 @@ def test_research_is_grounded_in_skills_and_world():
     assert found[0].type == "discovery"
     world = fold(world, found)
     assert resolve(world, "ilya", ResearchIntent(topic="algae"))[0].type == "intent_rejected"
-    assert "no artifact" in resolve(world, "ilya", ResearchIntent(topic="artifact_study"))[0].reason
+    assert (
+        "until artifact" in resolve(world, "ilya", ResearchIntent(topic="artifact_study"))[0].reason
+    )
+
+    # Some research opens only once the colony has lived through the trouble it is about.
+    storm = ResearchIntent(topic="storm_reading")
+    assert "until dust storm" in resolve(world, "ilya", storm)[0].reason
+    world = fold(world, [WeatherChange(kind="dust_storm", hours=4)])
+    assert world.planet.seen == ["dust_storm"]
+    assert resolve(world, "ilya", storm)[0].type == "discovery"
 
 
 def test_model_slips_are_forgiven():

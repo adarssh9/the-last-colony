@@ -294,6 +294,11 @@ def _clamp(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
     return max(lo, min(hi, v))
 
 
+def _saw(world: WorldState, kind: str) -> None:
+    if kind not in world.planet.seen:
+        world.planet.seen.append(kind)
+
+
 def _damage(world: WorldState, impacts: list[Impact]) -> None:
     for hit in impacts:
         b = world.buildings.get(hit.building)
@@ -352,15 +357,19 @@ def apply(world: WorldState, event: Event) -> WorldState:
             w.colonists[cid].role = Role.SETTLER
         case MeteorShower(impacts=impacts):
             _damage(w, impacts)
+            _saw(w, "meteor_shower")
         case Quake(impacts=impacts):
             _damage(w, impacts)
+            _saw(w, "quake")
         case Breakdown(building=bid, damage=damage):
             _damage(w, [Impact(building=bid, damage=damage)])
+            _saw(w, "breakdown")
         case PlanetStirred(kind=kind):
             w.planet.recent = [*w.planet.recent, kind][-RECENT_CHOICES:]
         case WeatherChange(kind=kind, hours=h):
             attr = f"{kind}_hours"
             setattr(w.weather, attr, getattr(w.weather, attr) + h)
+            _saw(w, kind)
         case ResourceShift(changes=changes):
             for name, delta in changes.items():
                 setattr(w.resources, name, _clamp(getattr(w.resources, name) + delta))

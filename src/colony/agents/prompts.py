@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from ..engine.intents import RESEARCH, RESEARCH_HINTS, open_research, researchers
 from ..engine.models import Colonist, WorldState
 from .memory import Recalled
 
@@ -94,7 +95,19 @@ def briefing(
     extras = []
     found = [d for d in world.discoveries if not d.startswith("blueprint:")]
     if found:
-        extras.append(f"Already discovered (nothing more to research there): {', '.join(found)}.")
+        extras.append(f"Found or learned so far: {', '.join(found)}.")
+    topics = open_research(world)
+    for topic in topics:
+        skill, level = RESEARCH[topic][:2]
+        able = researchers(world, topic)
+        who = (
+            "you can" if agent.id in able else (", ".join(able) + " can" if able else "nobody can")
+        )
+        extras.append(
+            f"Open research: {topic}, {RESEARCH_HINTS[topic]} (needs {skill} {level}; {who})."
+        )
+    if not topics:
+        extras.append("No research is open right now.")
     if world.strays:
         extras.append(f"Strays in the colony: {', '.join(world.strays)}.")
     if "blueprint:workshop" in world.discoveries and not world.buildings["workshop"].built:

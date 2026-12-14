@@ -54,6 +54,8 @@ class RepairIntent(BaseModel):
     building: str
 
 
+# topic: (skill, level, what must have been found or lived through, title, detail).
+# Effects of what is learned live in physics.py and planet.py.
 RESEARCH = {
     "algae": (
         "biochemistry",
@@ -69,12 +71,107 @@ RESEARCH = {
         "A crystal lattice that keeps time",
         "It pulses on a 41-minute cycle, the same period as the north signal.",
     ),
+    "storm_reading": (
+        "research",
+        0.6,
+        "dust_storm",
+        "Reading the dust",
+        "Panels angled into the wind and cleaned on a schedule lose half as much power in a storm.",
+    ),
+    "deep_ice": (
+        "construction",
+        0.6,
+        "quake",
+        "Clean ice below the fault",
+        "The quake opened a seam of purer ice. The drill yields a quarter more water.",
+    ),
+    "machine_listening": (
+        "repair",
+        0.7,
+        "breakdown",
+        "Listening to the machines",
+        "Vibration logs warn of a failure before it happens. Breakdowns come half as often.",
+    ),
+    "cold_tomatoes": (
+        "farming",
+        0.8,
+        "algae",
+        "Tomatoes that like the cold",
+        "Hardy vines in algae-fed soil: the greenhouse grows a fifth more food.",
+    ),
+    "north_signal": (
+        "research",
+        0.75,
+        "artifact_study",
+        "The north signal answers",
+        "The crystal pulses in step with the ridge signal. Something out there keeps time with us.",
+    ),
 }
+
+
+# What each topic is about, for the briefing (the titles above are the answers).
+RESEARCH_HINTS = {
+    "algae": "whether the vat algae can make oxygen for us",
+    "artifact_study": "what the crystal found under the drill is",
+    "storm_reading": "how to keep the panels working through a dust storm",
+    "deep_ice": "whether the quake opened better ice for the drill",
+    "machine_listening": "how to hear a machine before it breaks",
+    "cold_tomatoes": "hardier crops for the greenhouse",
+    "north_signal": "what the crystal's pulse has to do with the north ridge signal",
+}
+# Words a model uses for a topic ("the crystal", "study the artifact"), checked in order.
+TOPIC_WORDS = {
+    "north_signal": ("signal", "ridge"),
+    "artifact_study": ("artifact", "crystal", "lattice"),
+    "storm_reading": ("storm", "dust"),
+    "deep_ice": ("ice", "fault", "seam"),
+    "machine_listening": ("machine", "vibration", "listen", "breakdown"),
+    "cold_tomatoes": ("tomato", "crop", "vine", "seed"),
+    "algae": ("alga",),
+}
+
+
+def topic_named(raw: str) -> str:
+    text = raw.strip().lower()
+    if text in RESEARCH:
+        return text
+    for topic, words in TOPIC_WORDS.items():
+        if any(w in text for w in words):
+            return topic
+    return text
+
+
+def _ready(world: WorldState, needs: str | None) -> bool:
+    """Whether a topic's subject exists: something found, or trouble lived through."""
+    return needs is None or needs in world.discoveries or needs in world.planet.seen
+
+
+def open_research(world: WorldState) -> list[str]:
+    """Topics nobody has learned yet whose subject exists in the world."""
+    return [
+        topic
+        for topic, (_, _, needs, _, _) in RESEARCH.items()
+        if topic not in world.discoveries and _ready(world, needs)
+    ]
+
+
+def researchers(world: WorldState, topic: str) -> list[str]:
+    """Living colonists skilled enough to research `topic`."""
+    skill, level = RESEARCH[topic][:2]
+    return [c.id for c in world.living() if c.skills.get(skill, 0) >= level]
 
 
 class ResearchIntent(BaseModel):
     kind: Literal["research"] = "research"
-    topic: Literal["algae", "artifact_study"]
+    topic: Literal[
+        "algae",
+        "artifact_study",
+        "storm_reading",
+        "deep_ice",
+        "machine_listening",
+        "cold_tomatoes",
+        "north_signal",
+    ]
 
 
 class FeelIntent(BaseModel):
@@ -132,6 +229,8 @@ class AgentTurn(BaseModel):
                 item["kind"] = ALIASES.get(kind, kind)
                 if isinstance(item.get("text"), str):
                     item["text"] = item["text"][:280]
+                if item["kind"] == "research" and isinstance(item.get("topic"), str):
+                    item["topic"] = topic_named(item["topic"])
             fixed.append(item)
         data["intents"] = fixed
         return data
@@ -304,11 +403,14 @@ def resolve(world: WorldState, who: str, intent: Intent) -> list[Event]:
         case ResearchIntent(topic=topic):
             skill, level, needs, title, detail = RESEARCH[topic]
             if topic in world.discoveries:
-                return no("nothing new to learn there")
-            if needs and needs not in world.discoveries:
-                return no(f"there is no {needs} to study")
+                still = ", ".join(open_research(world)) or "nothing else"
+                return no(f"{topic} is already understood; still open to research: {still}")
+            if not _ready(world, needs):
+                return no(f"there is nothing to study until {needs.replace('_', ' ')}")
             if me.skills.get(skill, 0) < level:
-                return no(f"needs {skill} skill of at least {level}")
+                able = researchers(world, topic)
+                who = f"; {', '.join(able)} could" if able else "; nobody here can yet"
+                return no(f"needs {skill} skill of at least {level}{who}")
             return [Discovery(by=who, key=topic, title=title, detail=detail)]
         case FeelIntent(target=t) if t == who or t not in world.colonists:
             return no(f"cannot feel anything about {t!r}")

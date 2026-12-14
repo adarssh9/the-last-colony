@@ -35,20 +35,27 @@ def advance(w: WorldState, h: float) -> None:
     rain = 1.0 if wx.rain_hours > 0 else 0.0
     aurora = 1.0 if wx.aurora_hours > 0 else 0.0
     light = w.daylight
-    algae = 0.55 if "algae" in w.discoveries else 0.0
+    learned = set(w.discoveries)
+    algae = 0.55 if "algae" in learned else 0.0
     repairs = sum(1 for x in b.values() if x.repairing_by)
 
-    solar = b["solar"].efficiency * light * (1 - 0.8 * storm)
+    storm_loss = 0.4 if "storm_reading" in learned else 0.8
+    solar = b["solar"].efficiency * light * (1 - storm_loss * storm)
     wind = (0.35 + 0.7 * storm) * b["turbine"].efficiency
     load = 0.5 if w.policy.essential_lights_only else 0.7
     r.power = _clamp(r.power + (solar * 1.45 + wind * 0.5 - load - 0.15 * repairs) * 2.5 * h)
     r.oxygen = _clamp(r.oxygen + (b["o2"].efficiency * 1.1 + algae - 0.85 - pop * 0.03) * 2.5 * h)
     lit = 1.0 if r.power > 12 else 0.3
-    food = b["greenhouse"].efficiency * 0.62 * lit + rain * 0.4 + b["field"].efficiency * 0.2
+    crops = 1.2 if "cold_tomatoes" in learned else 1.0
+    food = (
+        b["greenhouse"].efficiency * 0.62 * lit * crops + rain * 0.4 + b["field"].efficiency * 0.2
+    )
     r.food = _clamp(r.food + (food - 0.66 - pop * 0.02) * 1.35 * h)
     use = 0.58 * w.policy.water_ration / 0.9
-    r.water = _clamp(r.water + (b["drill"].efficiency * 0.62 + rain * 1.8 - use) * 1.8 * h)
-    target = (r.oxygen + r.food + r.water + r.power) / 4 * 0.85 + rain * 15 + aurora * 10
+    ice = 1.25 if "deep_ice" in learned else 1.0
+    r.water = _clamp(r.water + (b["drill"].efficiency * 0.62 * ice + rain * 1.8 - use) * 1.8 * h)
+    wonder = 5 if "north_signal" in learned else 0
+    target = (r.oxygen + r.food + r.water + r.power) / 4 * 0.85 + rain * 15 + aurora * 10 + wonder
     r.morale = _clamp(r.morale + (target - r.morale) * min(1.0, 0.1 * h))
 
     for x in b.values():

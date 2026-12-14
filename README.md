@@ -30,7 +30,9 @@ then open the glass box to see exactly how each decision was made.
   (breakdowns, dust storms, meteors, quakes, demands from Earth), a struggling one
   gets a break, and one-time stories (an artifact, a blueprint, a stray, letters
   from home) arrive on their own. Each choice is recorded with its reason, so the
-  glass box shows why it happened and a replay never re-rolls it.
+  glass box shows why it happened and a replay never re-rolls it. Living through
+  trouble opens research that changes the physics: after a dust storm the colony
+  can learn to keep its panels working through the next one.
 - **Generations.** Children inherit crossed-over personality traits with mutation
   and a fraction of their parents' skills, then come of age.
 - **Cost control.** Waking is event-driven and capped, a per-sol token budget
