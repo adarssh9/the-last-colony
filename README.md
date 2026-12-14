@@ -6,6 +6,7 @@ a planet (or like mission control, or like a voice in one colonist's ear), and
 then open the glass box to see exactly how each decision was made.
 
 ![CI](https://github.com/adarssh9/the-last-colony/actions/workflows/ci.yml/badge.svg)
+![Season](https://github.com/adarssh9/the-last-colony/actions/workflows/season.yml/badge.svg)
 
 ## What it shows
 
@@ -28,6 +29,9 @@ then open the glass box to see exactly how each decision was made.
 - **Cost control.** Waking is event-driven and capped, a per-sol token budget
   governs spend, providers fall back to one another (Groq, Gemini, OpenRouter),
   and when a model fails or the budget runs out the colonist acts on instinct.
+- **Seasons recorded in CI.** A GitHub Actions workflow records a season with the
+  keys in the repository's secrets, keeps the chronicle between runs, and
+  publishes a replay that plays in any browser without a server.
 
 ## Architecture
 
@@ -89,25 +93,71 @@ separate quotas, and the router uses all of them:
 The page plays real events: speech and private messages, thoughts with the memories
 recalled and the key that served them, council votes, discoveries, births, deaths,
 repairs and weather. Click a colonist to see memories from the chronicle and interview
-them. Opened without the API (for example as a single file), it falls back to the
-scripted demo; `?demo=1` forces the demo, `?api=<url>` points it at another server.
+them. Without the API it plays an exported replay if it finds one (see below), and
+otherwise the scripted demo; `?demo=1` forces the demo, `?api=<url>` points it at
+another server.
+
+## Seasons on GitHub Actions
+
+The [Season workflow](.github/workflows/season.yml) records the colony in CI. Each run
+downloads the chronicle from the `chronicle` release, records a season, and saves it
+back, so history accumulates across runs. Start one from **Actions → Season → Run
+workflow**:
+
+| Input | |
+| --- | --- |
+| `sols` | How many sols to record (default 1) |
+| `action` | `continue` the current timeline, `rewind` to the start of `rewind_to_sol` and let history go another way, or `restart` as a new era. Old timelines are never deleted. |
+| `mind` | `llm` for language models, `instinct` for rules only (no keys, no cost) |
+| `dry_run` | Record and build the replay but save nothing, to try the pipeline |
+| `max_minutes` | Stop cleanly at this point; the next season carries on from there |
+
+**Secrets** (Settings → Secrets and variables → Actions), any subset:
+`GROQ_API_KEY`, `GROQ_API_KEY_2`, `GROQ_API_KEY_3`, `GEMINI_API_KEY`, `GEMINI_API_KEY_2`,
+`OPENROUTER_API_KEY`, and `LANGSMITH_API_KEY` for tracing (with an optional
+`LANGSMITH_PROJECT` variable).
+
+**Variables** (optional): `SEASON_SCHEDULE=on` records a season every day at 04:17 UTC;
+`SEASON_SOLS` and `SEASON_MAX_MINUTES` set its size; `PUBLISH_PAGES=true` also deploys
+the replay to GitHub Pages (Pages needs a public repository or a paid plan).
+
+**What a run leaves behind:**
+
+- a job summary with what happened: births, deaths, discoveries, votes, resources,
+  and how many calls each key served;
+- the `chronicle` release, holding `colony.db` (the whole history) and `replay.html`;
+- a `replay-<run>` artifact with the static site, kept for 30 days.
+
+`replay.html` is the frontend with the whole recording inside: download it and open it,
+no server or install needed. It plays, scrubs and shows the glass box; colonists answer
+the suggested interview questions from their recorded memories. Nudges and forks need a
+running colony, so a replay is read-only. The same works locally:
+
+```bash
+uv run colony season --sols 1                 # record into the season ledger
+uv run colony season --rewind-to-sol 216      # go back to Sol 216 on a new timeline
+uv run colony season --restart                # a new era, a fresh colony
+uv run colony export --out site               # site/index.html, site/replay/, site/replay.html
+```
 
 ### CLI
 
 | Command | What it does |
 | --- | --- |
-| `colony run --sols N [--offline]` | Record N sols of the live timeline |
+| `colony run --sols N [--offline]` | Record N sols of the current timeline |
+| `colony season --sols N [--rewind-to-sol S \| --restart]` | Record a season into the ledger, with a markdown report (`--summary`) and a time limit (`--max-minutes`) |
+| `colony export --out site` | Write a static replay site and a one-file `replay.html` |
 | `colony intervene meteor_shower` | Nudge the world (`quake`, `rain`, `aurora`, `supply_pod`, `blueprint`, `festival`, ...) |
 | `colony intervene whisper --to mira --text "..."` | Say something only one colonist hears |
 | `colony replay --sol 215` | Rebuild a past sol from history |
 | `colony fork --sol 215 --name what-if` | Branch a new timeline |
-| `colony timelines` | List timelines |
+| `colony timelines` | List timelines (the current one is starred) and the season ledger |
 
 ### API
 
 | Endpoint | |
 | --- | --- |
-| `GET /api/state?timeline=&seq=&sol=` | World state now or at any past point |
+| `GET /api/state?timeline=&seq=&sol=` | World state now or at any past point (the current timeline unless named) |
 | `GET /api/events?since=` | Narrated feed entries |
 | `GET /api/stream` | Server-sent events for the live feed |
 | `GET /api/milestones` | Notable moments for the timeline scrubber |
@@ -121,8 +171,11 @@ scripted demo; `?demo=1` forces the demo, `?api=<url>` points it at another serv
 frontend/              3D prototype (Three.js, single HTML file)
 src/colony/engine/     world models, events, physics, intents, council, chronicle
 src/colony/agents/     perception, memory, prompts, model router, minds, LangGraph turn
-src/colony/api/        FastAPI app
+src/colony/api/        FastAPI app and the live runner
+src/colony/season.py   seasons: continue, rewind, restart, ledger and report
+src/colony/replay.py   static replay export
 src/colony/cli.py      command line
+.github/workflows/     CI, and the Season workflow that records and publishes
 tests/                 pytest suite (runs offline)
 ```
 
@@ -135,4 +188,4 @@ tests/                 pytest suite (runs offline)
 | 2 | LangGraph agents, model router, memory, instinct fallback | done |
 | 3 | Narration, CLI, FastAPI with live stream | done |
 | 4 | Frontend driven by recorded and live events instead of scripts | done |
-| 5 | GitHub Actions to record seasons and publish replays | next |
+| 5 | GitHub Actions to record seasons and publish replays | done |
