@@ -72,13 +72,17 @@ def line(world: WorldState, stored: Stored) -> dict[str, Any] | None:
             yes = sum(p.votes.values())
             verdict = "Approved" if e.approved else "Rejected"
             votes = {k: v for k, v in p.votes.items()}
+            text = f"{verdict}, {yes} to {len(p.votes) - yes}"
+            if e.blocked:
+                text += f", but it cannot go ahead: {e.blocked}"
             return out(
                 "verdict",
-                f"{verdict}, {yes} to {len(p.votes) - yes}",
+                text,
                 proposal=p.id,
                 title=p.title,
                 votes=votes,
                 approved=e.approved,
+                blocked=e.blocked,
             )
         case "discovery":
             return out("discovery", e.title, actor=e.by, detail=e.detail)

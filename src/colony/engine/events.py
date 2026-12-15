@@ -256,9 +256,14 @@ class VoteCast(_Event):
 
 
 class ProposalResolved(_Event):
+    """The council's verdict. `blocked` is why a passed proposal could not go ahead:
+    the world changed between tabling and the last vote (another build spent the
+    materials, the patient recovered, the stray was adopted)."""
+
     type: Literal["proposal_resolved"] = "proposal_resolved"
     proposal: str
     approved: bool
+    blocked: str | None = None
 
 
 class TrustChanged(_Event):
@@ -571,12 +576,13 @@ def apply(world: WorldState, event: Event) -> WorldState:
             w.proposals[p.id] = p.model_copy(deep=True)
         case VoteCast(proposal=pid, voter=voter, yes=yes):
             w.proposals[pid].votes[voter] = yes
-        case ProposalResolved(proposal=pid, approved=ok):
+        case ProposalResolved(proposal=pid, approved=ok, blocked=why):
             p = w.proposals[pid]
-            p.status = "approved" if ok else "rejected"
-            if ok:
+            p.status = "rejected" if not ok else "blocked" if why else "approved"
+            if p.status == "approved":
                 _apply_effect(w, p.effect)
-            elif p.by in w.colonists:  # losing a vote stings, most of all against friends
+            elif p.status == "rejected" and p.by in w.colonists:
+                # losing a vote stings, most of all against friends
                 author = w.colonists[p.by]
                 _stress(author, 0.1)
                 for voter, yes in p.votes.items():

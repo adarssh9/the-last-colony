@@ -135,3 +135,25 @@ def test_thoughts_carry_the_structured_output_and_timing():
 
         entry = line(open_season().timeline.head, votes[0])
         assert entry["kind"] == "vote" and " voted " in entry["text"]
+
+
+def test_a_blocked_expedition_never_leaves():
+    """The vote is re-checked inside the graph's act node, against the live world."""
+    from colony.engine.events import ProposalMade, VoteCast
+    from colony.engine.models import ExpeditionEffect, Proposal
+    from colony.engine.rulebook import depart
+
+    season = open_season()
+    tl = season.timeline
+    trip = ExpeditionEffect(destination="old_lander", members=["mira", "teo"])
+    tl.record(ProposalMade(proposal=Proposal(id="p1", by="ada", title="Go", effect=trip, sol=214)))
+    for c in tl.head.voters():
+        tl.record(VoteCast(proposal="p1", voter=c.id, yes=True))
+    # while the vote was open, someone else went out first
+    tl.record(depart(tl.head, ExpeditionEffect(destination="ice_fields", members=["ilya"])))
+    kinds = types(season.turn())
+    resolved = [s.event for s in tl.events() if s.event.type == "proposal_resolved"]
+    assert resolved[0].blocked == "an expedition is already out; wait for it to come back"
+    assert "expedition_left" not in kinds
+    assert [e.members for e in tl.head.expeditions.values()] == [["ilya"]]
+    assert tl.head.colonists["mira"].present and tl.head.colonists["teo"].present

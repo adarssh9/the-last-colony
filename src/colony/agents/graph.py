@@ -259,9 +259,11 @@ def act(state: TurnState, runtime: Runtime[Colony]) -> dict[str, Any]:
         if result is None:
             continue
         tl.record(result)
-        if result.approved and p.effect.kind == "child":
+        if not result.approved or result.blocked:
+            continue
+        if p.effect.kind == "child":
             tl.record(birth(tl.head, p.effect.parents))
-        if result.approved and p.effect.kind == "expedition":
+        if p.effect.kind == "expedition":
             leaving = depart(tl.head, p.effect)
             if leaving:
                 tl.record(leaving)

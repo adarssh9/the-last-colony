@@ -174,7 +174,11 @@ def perceive(world: WorldState, stored: Stored) -> list[Percept]:
             p = world.proposals[e.proposal]
             verdict = "approved" if e.approved else "rejected"
             yes = sum(p.votes.values())
-            all_(f"The council {verdict} '{p.title}', {yes} to {len(p.votes) - yes}.", 0.6)
+            said = f"The council {verdict} '{p.title}', {yes} to {len(p.votes) - yes}"
+            if e.blocked:
+                all_(f"{said}, but it could not go ahead: {e.blocked}.", 0.65)
+            else:
+                all_(f"{said}.", 0.6)
         case "discovery":
             all_(f"{_name(world, e.by)} discovered: {e.title}. {e.detail}".strip(), 0.8)
             out.append(Percept(e.by, f"I discovered: {e.title}.", 0.92))

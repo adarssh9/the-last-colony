@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .events import ChildBorn, ProposalResolved
+from .intents import check_effect
 from .models import Colonist, Role, Traits, WorldState
 from .rng import stream
 
@@ -14,7 +15,10 @@ INHERIT = 0.35
 def tally(world: WorldState, proposal_id: str, force: bool = False) -> ProposalResolved | None:
     """Resolve a proposal once every voter has voted, or now if `force`.
 
-    A simple majority of votes cast wins; ties fail.
+    A simple majority of votes cast wins; ties fail. A proposal was possible when
+    it was tabled, but votes take hours: a passed one is checked again against the
+    world as it is now, so two builds approved together cannot spend the same
+    materials twice.
     """
     p = world.proposals[proposal_id]
     if p.status != "open":
@@ -23,7 +27,9 @@ def tally(world: WorldState, proposal_id: str, force: bool = False) -> ProposalR
     if not force and not voters.issubset(p.votes):
         return None
     yes = sum(1 for v in p.votes.values() if v)
-    return ProposalResolved(proposal=p.id, approved=yes * 2 > len(p.votes))
+    approved = yes * 2 > len(p.votes)
+    blocked = check_effect(world, p.effect) if approved else None
+    return ProposalResolved(proposal=p.id, approved=approved, blocked=blocked)
 
 
 def birth(world: WorldState, parents: tuple[str, str]) -> ChildBorn:

@@ -37,6 +37,9 @@ exile, pardon, or none.
 engineer as the worker.
 - Vote on every open proposal you have not voted on yet. Do not propose what is already \
 open; vote on it instead.
+- A proposal that passes is checked again when the vote closes. If the colony can no \
+longer do it by then (two builds approved together, materials for only one), it is \
+blocked and nothing happens. Weigh the other open proposals before voting yes.
 - If the engine refused something you tried ("I couldn't do that"), do not try it again \
 unless the situation has changed.
 - Stay in character. Disagree when your memories or personality give you a reason. Keep \

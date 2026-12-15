@@ -1081,7 +1081,7 @@ case 'intent_rejected':ok=false;txt='refused by the engine: '+ev.reason;break;
 case 'treated':txt=`treat ${nm(ev.patient)} → recovering`;break;
 case 'reconciled':txt=`reconcile with ${nm(ev.b)} → trust up on both sides`;break;
 case 'expedition_left':{if(!GX.council){GX.council=tcard('cn','act → council','Council tally');}GX.council.append(el('p','vrd ok',e.text));return;}
-case 'proposal_resolved':case 'child_born':{if(!GX.council){GX.council=tcard('cn','act → council','Council tally');}GX.council.append(el('p','vrd ok',e.type==='child_born'?`A child is born: ${e.text}`:`${e.title||e.proposal}: ${e.text}${e.approved?', effect applied':''}`));return;}
+case 'proposal_resolved':case 'child_born':{if(!GX.council){GX.council=tcard('cn','act → council','Council tally');}const done=e.type==='child_born'||(e.approved&&!e.blocked);GX.council.append(el('p','vrd '+(done?'ok':'no'),e.type==='child_born'?`A child is born: ${e.text}`:`${e.title||e.proposal}: ${e.text}${done?', effect applied':e.blocked?' (re-checked when the vote closed)':''}`));return;}
 default:return;}
 let d=GX.cards[e.actor];if(!d){d=tcard('call','act',' '+nm(e.actor),P[e.actor]);d.append(el('div','vrds'));GX.cards[e.actor]=d;}
 const v=el('p','vrd '+(ok?'ok':'no'));v.textContent=txt;(d.querySelector('.vrds')||d).append(v);}
@@ -1857,7 +1857,7 @@ function addMark(s,text,color){if(MARKS.some(m=>m[0]===s&&m[1]===text))return;MA
 function milestoneText(m){const e=m.event||{};switch(m.type){case 'weather':return{dust_storm:'Dust storm',rain:'Rain',aurora:'Aurora'}[e.kind]||'Weather';
 case 'colonist_died':return(P[e.colonist]?P[e.colonist].first:e.colonist)+' dies';case 'child_born':return(e.child&&e.child.short)+' is born';
 case 'colonist_joined':return(e.colonist&&e.colonist.short)+' arrives';case 'discovery':return e.title||'Discovery';case 'earth_message':return'Message from Earth';
-case 'proposal_resolved':return'Council vote '+(e.approved?'passes':'fails');case 'breakdown':return'Breakdown';case 'expedition_left':return'Expedition leaves';case 'expedition_returned':return'Expedition returns';case 'quarrel':return'Quarrel';case 'structure_completed':return'Workshop built';default:return m.type.replace(/_/g,' ');}}
+case 'proposal_resolved':return'Council vote '+(e.blocked?'blocked':e.approved?'passes':'fails');case 'breakdown':return'Breakdown';case 'expedition_left':return'Expedition leaves';case 'expedition_returned':return'Expedition returns';case 'quarrel':return'Quarrel';case 'structure_completed':return(B[e.building]?B[e.building].name:'Structure')+' built';default:return m.type.replace(/_/g,' ');}}
 async function loadMilestones(){try{const ms=await api('/api/milestones?'+qstr({timeline:DATA.timeline}));
 for(const m of ms){const c=m.type==='colonist_died'?MARK_COLORS.death:m.type==='child_born'?MARK_COLORS.birth:m.type==='discovery'?MARK_COLORS.discovery:m.type==='earth_message'?MARK_COLORS.earth:MARK_COLORS.system;addMark(m.sol,milestoneText(m),c);}drawMarks();}catch(e){}}
 const STAGES={thought:['route','recall','think','act'],reflected:['recall','remember'],spoke:['think','act'],proposal_made:['council'],proposal_resolved:['resolve','remember'],discovery:['resolve','remember'],intent_rejected:['resolve'],planet_stirred:['planet']};
@@ -1872,9 +1872,9 @@ if(e.kind==='private'){bubble(c,e.text,'pv',2.6+e.text.length/30,to||{first:e.to
 else{bubble(c,e.text,'say',2.6+e.text.length/30);msg(c,e.text);}c.talking=true;blip();later(1.6+e.text.length/34,()=>{c.talking=false;});break;}
 case 'proposal_made':{const p=ev.proposal;const by=who(p.by)||{first:p.by,id:p.by};D.props[p.id]=p;D.cards[p.id]=proposal(by,p.title,p.detail||effectLabel(p.effect));D.open.add(p.id);gatherCouncil();break;}
 case 'proposal_resolved':{const a=D.cards[e.proposal],p=D.props[e.proposal];
-if(a){const v=a.querySelector('.votes');for(const[id,yes]of Object.entries(e.votes||{})){const vc=P[id];if(!vc)continue;const s=el('span','vote '+(yes?'y':'n'));s.innerHTML=avatar(vc,20);s.append(document.createTextNode((yes?'Yes':'No')+', '+vc.first));v.append(s);if(people.includes(vc))bubble(vc,yes?'Yes.':'No.','say',1.6);}verdict(a,e.approved,e.text);}
-else{card('',e.approved?'Approved':'Rejected',e.title||'A proposal',e.text);chime(e.approved);}
-if(e.approved&&p)applyEffectVisual(p.effect,e.seq);addMark(e.sol,'Vote: '+(e.title||'').slice(0,30),e.approved?MARK_COLORS.verdict:MARK_COLORS.death);
+if(a){const v=a.querySelector('.votes');for(const[id,yes]of Object.entries(e.votes||{})){const vc=P[id];if(!vc)continue;const s=el('span','vote '+(yes?'y':'n'));s.innerHTML=avatar(vc,20);s.append(document.createTextNode((yes?'Yes':'No')+', '+vc.first));v.append(s);if(people.includes(vc))bubble(vc,yes?'Yes.':'No.','say',1.6);}const done=e.approved&&!e.blocked;verdict(a,done,e.text);}
+else{const done=e.approved&&!e.blocked;card('',e.blocked?'Blocked':e.approved?'Approved':'Rejected',e.title||'A proposal',e.text);chime(done);}
+if(e.approved&&!e.blocked&&p)applyEffectVisual(p.effect,e.seq);addMark(e.sol,'Vote: '+(e.title||'').slice(0,30),e.approved&&!e.blocked?MARK_COLORS.verdict:MARK_COLORS.death);
 D.open.delete(e.proposal);if(!D.open.size)later(2,()=>{if(!DATA.open.size)releaseCouncil();});D.needSync=true;break;}
 case 'discovery':discover(c||{first:e.actor,id:e.actor},e.text,e.detail||'');if(ev.key==='algae')algae=1;if(c)focus(c.pos,1.6);addMark(e.sol,e.text,MARK_COLORS.discovery);break;
 case 'artifact_found':if(!artifact.on)makeArtifact(drillSide());quakeT=Math.max(quakeT,1);banner('Something under the drill','The bit hit a crystal lattice');focus(artifact.pos,1.6);addMark(e.sol,'Artifact unearthed','#b48cff');break;

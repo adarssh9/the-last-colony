@@ -297,7 +297,7 @@ class Proposal(BaseModel):
     effect: Effect
     sol: int
     votes: dict[str, bool] = Field(default_factory=dict)
-    status: Literal["open", "approved", "rejected"] = "open"
+    status: Literal["open", "approved", "rejected", "blocked"] = "open"
 
 
 class WorldState(BaseModel):

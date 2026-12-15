@@ -189,6 +189,66 @@ def test_strained_colonists_who_distrust_each_other_quarrel_and_can_make_peace()
     assert "nothing to mend" in resolve(calm, "kai", ReconcileIntent(other="mira"))[0].reason
 
 
+def test_a_passed_proposal_is_checked_again_when_the_vote_closes():
+    """Season 5: two builds, each affordable when tabled, passed together and spent
+    materials the colony did not have. The second one must be blocked instead."""
+    from colony.agents.perception import perceive
+    from colony.engine.chronicle import Stored
+    from colony.engine.council import tally
+    from colony.engine.events import VoteCast
+    from colony.narrate import line
+
+    world = seed_world()
+    world.discoveries += ["battery_design", "field_medicine"]
+    world.resources.materials, world.resources.power = 50, 80
+    ids = []
+    for bid in ("battery", "infirmary"):
+        effect = BuildEffect(building=bid, worker="kai")
+        (made,) = resolve(world, "ada", ProposeIntent(title=f"Build {bid}", effect=effect))
+        assert made.type == "proposal_made", made  # each is affordable on its own
+        world = apply(world, made)
+        ids.append(made.proposal.id)
+    for pid in ids:
+        world = fold(world, [VoteCast(proposal=pid, voter=c.id, yes=True) for c in world.voters()])
+
+    first = tally(world, ids[0])
+    assert first.approved and first.blocked is None
+    world = apply(world, first)
+    assert world.resources.materials == 15
+
+    second = tally(world, ids[1])
+    assert second.approved
+    assert second.blocked == "it needs 30 materials and the colony has 15"
+    world = apply(world, second)
+    assert world.proposals[ids[1]].status == "blocked"
+    assert world.resources.materials == 15  # nothing was spent
+    assert world.buildings["infirmary"].repairing_by is None
+    assert world.colonists["ada"].stress == seed_world().colonists["ada"].stress
+
+    stored = Stored(world.seq, world.sol, world.hour, second)
+    entry = line(world, stored)
+    assert entry["text"].startswith("Approved, 5 to 0, but it cannot go ahead: it needs 30")
+    assert entry["blocked"] == second.blocked
+    memories = {m.agent: m.text for m in perceive(world, stored)}
+    assert "could not go ahead" in memories["mira"]
+
+
+def test_an_expedition_whose_member_fell_ill_during_the_vote_is_blocked():
+    from colony.engine.council import tally
+    from colony.engine.events import VoteCast
+
+    world = seed_world()
+    effect = ExpeditionEffect(destination="old_lander", members=["mira", "teo"])
+    (made,) = resolve(world, "ada", ProposeIntent(title="Salvage the lander", effect=effect))
+    pid = made.proposal.id
+    world = fold(world, [made, FellIll(colonist="mira")])
+    world = fold(world, [VoteCast(proposal=pid, voter=c.id, yes=True) for c in world.voters()])
+    result = tally(world, pid)
+    assert result.approved and result.blocked == "mira is ill"
+    world = apply(world, result)
+    assert world.proposals[pid].status == "blocked" and not world.expeditions
+
+
 def test_losing_a_vote_stings():
     from colony.engine.events import ProposalResolved, VoteCast
 
