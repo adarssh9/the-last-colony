@@ -26,7 +26,7 @@ from .events import (
     TrustChanged,
     VoteCast,
 )
-from .models import Effect, Proposal, Role, WorldState
+from .models import Building, Effect, Proposal, Role, WorldState
 
 Text = Annotated[str, Field(min_length=1, max_length=280)]
 
@@ -192,9 +192,9 @@ def open_research(world: WorldState) -> list[str]:
 
 
 def researchers(world: WorldState, topic: str) -> list[str]:
-    """Living colonists skilled enough to research `topic`."""
+    """Colonists here and skilled enough to research `topic`."""
     skill, level = RESEARCH[topic][:2]
-    return [c.id for c in world.living() if c.skills.get(skill, 0) >= level]
+    return [c.id for c in world.present() if c.skills.get(skill, 0) >= level]
 
 
 class ResearchIntent(BaseModel):
@@ -249,6 +249,7 @@ Intent = Annotated[
 ]
 
 
+INTENT_KINDS = {"say", "propose", "vote", "repair", "research", "feel", "treat", "reconcile"}
 ALIASES = {
     "speak": "say",
     "talk": "say",
@@ -267,6 +268,94 @@ ALIASES = {
     "mend": "reconcile",
     "make_peace": "reconcile",
 }
+
+# Effect kinds a model reaches for ("construct", "banish") and their real names.
+EFFECT_ALIASES = {
+    "construct": "build",
+    "construction": "build",
+    "building": "build",
+    "fix": "repair",
+    "explore": "expedition",
+    "salvage": "expedition",
+    "scout": "expedition",
+    "trip": "expedition",
+    "journey": "expedition",
+    "banish": "exile",
+    "expel": "exile",
+    "forgive": "pardon",
+    "recall": "pardon",
+    "reply": "earth_reply",
+    "answer": "earth_reply",
+    "earth": "earth_reply",
+    "rationing": "ration",
+    "water_ration": "ration",
+    "policy": "none",
+    "nothing": "none",
+    "no_effect": "none",
+    "noop": "none",
+    "baby": "child",
+    "pet": "adopt",
+}
+EFFECT_KINDS = {
+    "repair",
+    "ration",
+    "lights",
+    "build",
+    "law",
+    "child",
+    "adopt",
+    "earth_reply",
+    "expedition",
+    "rule",
+    "exile",
+    "pardon",
+    "none",
+}
+# An intent shaped like an effect ({"kind": "build", ...}) is a proposal; this is its
+# title when the model gave none.
+EFFECT_TITLES = {
+    "build": "Build {building}",
+    "expedition": "Expedition to {destination}",
+    "exile": "Exile {colonist}",
+    "pardon": "Pardon {colonist}",
+    "rule": "Rule: {rule}",
+    "ration": "Ration water",
+    "lights": "Essential lights only",
+    "law": "A new law",
+    "child": "A child",
+    "adopt": "Adopt {pet}",
+    "earth_reply": "Answer Earth",
+}
+
+
+def _effect_kind(raw: Any) -> str:
+    kind = str(raw or "").strip().lower().replace(" ", "_").replace("-", "_")
+    return EFFECT_ALIASES.get(kind, kind)
+
+
+def _tidy_effect(effect: Any) -> Any:
+    """Name an effect's kind the way the schema does. Rule names used as kinds
+    ({"kind": "food_ration"}) become the rule they name."""
+    if not isinstance(effect, dict):
+        return effect
+    effect = dict(effect)
+    kind = _effect_kind(effect.get("kind"))
+    if kind in ("food_ration", "double_shifts"):
+        effect.setdefault("rule", kind)
+        kind = "rule"
+    effect["kind"] = kind
+    return effect
+
+
+def _as_proposal(item: dict[str, Any]) -> dict[str, Any]:
+    """{"kind": "build", "building": ...} as an intent: the model meant to propose it."""
+    effect = _tidy_effect({k: v for k, v in item.items() if k not in ("title", "detail")})
+    try:
+        title = EFFECT_TITLES.get(effect["kind"], "A proposal").format(**effect)
+    except (KeyError, IndexError):
+        title = EFFECT_TITLES.get(effect["kind"], "A proposal").split(" {")[0]
+    title = str(item.get("title") or title)[:80]
+    return {"kind": "propose", "title": title, "detail": item.get("detail", ""), "effect": effect}
 
 
 class AgentTurn(BaseModel):
@@ -294,6 +383,13 @@ class AgentTurn(BaseModel):
                 if kind == "whisper":
                     item.setdefault("channel", "private")
                 item["kind"] = ALIASES.get(kind, kind)
+                if item["kind"] not in INTENT_KINDS and _effect_kind(kind) in EFFECT_KINDS | {
+                    "food_ration",
+                    "double_shifts",
+                }:
+                    item = _as_proposal(item)
+                if item["kind"] == "propose":
+                    item["effect"] = _tidy_effect(item.get("effect"))
                 if isinstance(item.get("text"), str):
                     item["text"] = item["text"][:280]
                 if item["kind"] == "research" and isinstance(item.get("topic"), str):
@@ -367,6 +463,16 @@ def _can_repair(world: WorldState, who: str) -> bool:
     return c.role == Role.ENGINEER or any(c.skills.get(s, 0) >= 0.4 for s in REPAIR_SKILLS)
 
 
+def started(b: Building) -> bool:
+    """A construction someone began (and the colony paid for) but nobody finished."""
+    return not b.built and b.health > 0
+
+
+def builders(world: WorldState) -> list[str]:
+    """Colonists here who can build and repair."""
+    return [c.id for c in world.present() if _can_repair(world, c.id)]
+
+
 def can_treat(world: WorldState, who: str) -> bool:
     c = world.colonists.get(who)
     if c is None or not c.present or c.stage == "child" or c.ill == "fever":
@@ -401,9 +507,11 @@ def check_effect(world: WorldState, effect: Effect) -> str | None:
     b = world.buildings
     match effect.kind:
         case "repair":
-            if effect.building not in b or not b[effect.building].built:
+            if effect.building not in b or not (
+                b[effect.building].built or started(b[effect.building])
+            ):
                 return f"there is no working {effect.building} to repair"
-            if b[effect.building].health >= 99.5:
+            if b[effect.building].built and b[effect.building].health >= 99.5:
                 return f"{b[effect.building].name} is not damaged"
             if b[effect.building].repairing_by:
                 who = b[effect.building].repairing_by
@@ -420,11 +528,12 @@ def check_effect(world: WorldState, effect: Effect) -> str | None:
                 if needs.startswith("blueprint:"):
                     return "nobody has the blueprint"
                 return f"nobody knows how to build it yet (research {needs} first)"
-            if world.resources.materials < materials:
-                have = world.resources.materials
-                return f"it needs {materials:.0f} materials and the colony has {have:.0f}"
-            if world.resources.power < power + 5:
-                return f"it needs {power:.0f} power to start"
+            if not started(b[effect.building]):  # a half-built one is already paid for
+                if world.resources.materials < materials:
+                    have = world.resources.materials
+                    return f"it needs {materials:.0f} materials and the colony has {have:.0f}"
+                if world.resources.power < power + 5:
+                    return f"it needs {power:.0f} power to start"
             if not _can_repair(world, effect.worker):
                 return f"{effect.worker} cannot build"
         case "expedition":
@@ -451,11 +560,15 @@ def check_effect(world: WorldState, effect: Effect) -> str | None:
                 return f"{effect.colonist} is not here"
             if c.stage == "child":
                 return "the colony does not exile children"
+            if len(world.voters()) - 1 < 2:
+                return "too few would be left to run the colony"
         case "pardon":
             c = world.colonists.get(effect.colonist)
-            if c is None or c.away != "exiled":
+            if c is None or c.away != "exiled" or not c.alive:
                 return f"{effect.colonist} is not in exile"
         case "child":
+            if effect.parents[0] == effect.parents[1]:
+                return "a child needs two different parents"
             for pid in effect.parents:
                 p = world.colonists.get(pid)
                 if p is None or not p.present or p.stage != "adult":
@@ -465,8 +578,21 @@ def check_effect(world: WorldState, effect: Effect) -> str | None:
         case "adopt":
             if effect.pet not in world.strays:
                 return f"there is no stray called {effect.pet}"
-            if effect.owner not in world.colonists:
-                return f"{effect.owner} is not a colonist"
+            owner = world.colonists.get(effect.owner)
+            if owner is None or not owner.present:
+                return f"{effect.owner} is not here to take them in"
+        case "earth_reply":
+            told = world.planet.told
+            if "order" not in told or "order:answered" in told or "order:ignored" in told:
+                return "Mission control is not waiting for an answer"
+        case "rule":
+            if effect.on and effect.rule in world.rules:
+                return f"{effect.rule} is already in force"
+            if not effect.on and effect.rule not in world.rules:
+                return f"{effect.rule} is not in force"
+        case "law":
+            if effect.text.strip().lower() in {law.strip().lower() for law in world.laws}:
+                return "that is already a law"
     return None
 
 
@@ -542,7 +668,9 @@ def resolve(world: WorldState, who: str, intent: Intent) -> list[Event]:
             b = world.buildings[bid]
             if b.repairing_by:
                 return no(f"{b.repairing_by} is already on it")
-            if not b.built or b.health >= 99.5:
+            if not b.built and not started(b):
+                return no(f"{b.name} is not built yet; the council has to approve building it")
+            if b.built and b.health >= 99.5:
                 return no(f"{b.name} needs no repair")
             if not _can_repair(world, who):
                 return no("not qualified to repair")

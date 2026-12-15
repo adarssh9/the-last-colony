@@ -1824,7 +1824,7 @@ const drillSide=()=>{const d=B.drill;return d.pos.clone().add(new T.Vector3(-d.d
 function applyState(w,snap){const D=DATA;D.world=w;D.head=Math.max(D.head,w.head||0);D.maxSol=Math.max(D.maxSol||0,w.sol);
 const r=w.resources;D.R={o2:r.oxygen,food:r.food,water:r.water,power:r.power,morale:r.morale,mat:r.materials==null?25:r.materials};if(snap)Object.assign(R,D.R);
 for(const sb of Object.values(w.buildings)){const b=B[sb.id];if(!b)continue;
-if(b.plot){if(sb.built&&(b.unbuilt||b.constructing))showBuild(sb.id,true);else if(!sb.built&&sb.repairing_by&&b.unbuilt)showBuild(sb.id,false);}
+if(b.plot){if(sb.built&&(b.unbuilt||b.constructing))showBuild(sb.id,true);else if(!sb.built&&(sb.repairing_by||sb.health>0)&&b.unbuilt)showBuild(sb.id,false);}
 if(!b.unbuilt)b.health=sb.built?sb.health:Math.max(4,sb.health);
 const wk=sb.repairing_by?P[sb.repairing_by]:null;
 if(wk&&people.includes(wk)&&b.repairing!==wk){b.repairing=null;assignRepair(b,wk);}
@@ -1882,7 +1882,7 @@ case 'child_born':card('birth','New agent spawned',e.text,e.detail||'');toast('B
 case 'colonist_died':card('','A colonist died',e.text,'Their memories stay in the chronicle; the others will remember them.');banner('Loss',e.text);D.needSync=true;addMark(e.sol,e.text,MARK_COLORS.death);break;
 case 'came_of_age':sys('Life',e.text,'#ff9ec0');D.needSync=true;break;
 case 'colonist_joined':podLand();podLeave(20);D.needSync=true;banner('Shuttle inbound','A new colonist is joining');sys('Arrival',e.text,'#f4f1ea');break;
-case 'repair_assigned':{const b=B[ev.building],w=who(ev.worker);if(b&&w&&b.repairing!==w){b.repairing=null;assignRepair(b,w);}sys('Engine',e.text,'#ffd166');if(b)focus(b.pos,1.6);break;}
+case 'repair_assigned':{const b=B[ev.building],w=who(ev.worker);if(b&&b.plot&&b.unbuilt)showBuild(b.id,false);if(b&&w&&b.repairing!==w){b.repairing=null;assignRepair(b,w);}sys('Engine',e.text,'#ffd166');if(b)focus(b.pos,1.6);break;}
 case 'building_repaired':case 'structure_completed':{const b=B[ev.building];if(b){if(b.id==='workshop')showWorkshop(true);b.health=100;if(b.repairing)finishRepair(b,b.repairing);}sys('Engine',e.text,'#7ddc84');break;}
 case 'meteor_shower':{banner('Meteor shower','Impacts across the colony');shelterAll(18);(ev.impacts||[]).forEach((im,i)=>{const b=B[im.building];if(b)later(.3+i*.7,()=>launchMeteor(b.pos.clone().add(new T.Vector3(rnd(-1,1),0,rnd(-1,1)))));});
 for(let i=0;i<3;i++)later(.5+i*.9,()=>launchMeteor(new T.Vector3(rnd(-24,24),0,rnd(-24,24))));focus(new T.Vector3(),1);D.needSync=true;sys('Engine',e.text,'#ff6b5b');addMark(e.sol,'Meteor shower',MARK_COLORS.death);break;}

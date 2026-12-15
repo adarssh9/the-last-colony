@@ -1,3 +1,5 @@
+import pytest
+
 from colony.agents.minds import RuleMind
 from colony.agents.prompts import briefing
 from colony.engine import seed_world
@@ -13,6 +15,7 @@ from colony.engine.events import (
 from colony.engine.intents import (
     ProposeIntent,
     ReconcileIntent,
+    RepairIntent,
     TreatIntent,
     resolve,
 )
@@ -319,3 +322,144 @@ def test_quarrel_events_are_narrated_and_remembered():
     memories = {m.agent: m.text for m in perceive(after, stored)}
     assert memories["ada"] == "I lost my temper with Kai about rations."
     assert memories["mira"] == "Ada and Kai argued about rations."
+
+
+def _trip(world, members, destination="old_lander"):
+    left = depart(world, ExpeditionEffect(destination=destination, members=members))
+    return apply(world, left)
+
+
+def test_leaving_on_an_expedition_hands_back_your_jobs():
+    world = seed_world()
+    world.buildings["o2"].repairing_by = "kai"
+    world = _trip(world, ["kai", "mira"])
+    assert world.buildings["o2"].repairing_by is None  # free for someone else to take
+    world.buildings["solar"].repairing_by = "kai"  # an old chronicle could still say so
+    world, _ = simulate(world, 1)
+    assert world.buildings["solar"].repairing_by is None
+
+
+def test_one_pair_of_hands_splits_its_time():
+    one = seed_world()
+    one.buildings["o2"].health = one.buildings["solar"].health = 50
+    one.buildings["o2"].repairing_by = "kai"
+    two = one.model_copy(deep=True)
+    two.buildings["solar"].repairing_by = "kai"
+    one, _ = simulate(one, 1)
+    two, _ = simulate(two, 1)
+    alone = one.buildings["o2"].health - 50
+    assert two.buildings["o2"].health - 50 == pytest.approx(alone / 2)
+    assert two.buildings["solar"].health - 50 == pytest.approx(alone / 2)
+
+
+def test_the_colonys_shortages_only_hurt_those_inside_it():
+    world = _trip(seed_world(), ["mira", "teo"])
+    world.resources.oxygen = 5
+    world, _ = simulate(world, 2)
+    assert world.colonists["mira"].health == 100  # out at the lander with her own air
+    assert world.colonists["ada"].health < 100
+
+
+def test_a_half_built_structure_is_finished_without_paying_twice():
+    world = seed_world()
+    world.discoveries.append("battery_design")
+    world.resources.materials, world.resources.power = 50, 60
+    world = approve(world, BuildEffect(building="battery", worker="kai"))
+    world, _ = simulate(world, 3)
+    assert 0 < world.buildings["battery"].health < 100
+    world = _trip(world, ["kai", "mira"])  # Kai walks off mid-build
+    assert world.buildings["battery"].repairing_by is None
+    world.resources.materials = 0  # and the colony is broke
+    world.colonists["teo"].skills["repair"] = 0.5
+    finish = BuildEffect(building="battery", worker="teo")
+    world = approve(world, finish)  # already paid for: no materials needed
+    assert world.resources.materials == 0 and world.buildings["battery"].repairing_by == "teo"
+
+    world.buildings["battery"].repairing_by = None  # or anyone who builds just picks it up
+    (picked,) = resolve(world, "teo", RepairIntent(building="battery"))
+    assert picked.type == "repair_assigned"
+    world, events = simulate(apply(world, picked), 40)
+    assert world.built("battery")
+    assert any(e.type == "structure_completed" for e in events)
+
+
+def test_an_unstarted_plot_cannot_be_repaired_into_existence():
+    world = seed_world()
+    world.discoveries.append("battery_design")
+    (no,) = resolve(world, "kai", RepairIntent(building="battery"))
+    assert no.reason == "Battery bank is not built yet; the council has to approve building it"
+
+
+def test_proposals_the_engine_cannot_honour_are_refused():
+    from colony.engine.events import ColonistDied, CreatureArrived
+    from colony.engine.intents import check_effect
+    from colony.engine.models import AdoptEffect, ChildEffect, EarthReplyEffect, LawEffect
+
+    world = seed_world()
+    assert check_effect(world, ChildEffect(parents=("ada", "ada"))) == (
+        "a child needs two different parents"
+    )
+    assert check_effect(world, EarthReplyEffect(order="ice", fraction=1)) == (
+        "Mission control is not waiting for an answer"
+    )
+    world = apply(world, EarthMessage(kind="order", sender="Mission control", text="Ice, please"))
+    assert check_effect(world, EarthReplyEffect(order="ice", fraction=1)) is None
+    world = apply(world, CreatureArrived(species="fox", name="Dusty"))
+    world = apply(world, ColonistDied(colonist="teo", cause="old age"))
+    assert check_effect(world, AdoptEffect(pet="Dusty", owner="teo")) == (
+        "teo is not here to take them in"
+    )
+    assert check_effect(world, RuleEffect(rule="food_ration", on=False)) == (
+        "food_ration is not in force"
+    )
+    world.rules.append("food_ration")
+    assert check_effect(world, RuleEffect(rule="food_ration", on=True)) == (
+        "food_ration is already in force"
+    )
+    world.laws.append("No one walks alone.")
+    assert check_effect(world, LawEffect(text="no one walks alone. ")) == "that is already a law"
+
+
+def test_exile_keeps_a_council_and_cannot_pardon_the_dead():
+    from colony.engine.events import ColonistDied
+    from colony.engine.intents import check_effect
+
+    world = approve(seed_world(), ExileEffect(colonist="teo"))
+    for cid in ("kai", "ilya"):
+        world = apply(world, ColonistDied(colonist=cid, cause="old age"))
+    assert [c.id for c in world.voters()] == ["ada", "mira"]
+    assert check_effect(world, ExileEffect(colonist="mira")) == (
+        "too few would be left to run the colony"
+    )
+    world = apply(world, ColonistDied(colonist="teo", cause="old age"))
+    assert check_effect(world, PardonEffect(colonist="teo")) == "teo is not in exile"
+
+
+def test_research_hints_only_name_people_who_are_here():
+    from colony.engine.intents import researchers
+
+    world = seed_world()
+    assert "ilya" in researchers(world, "algae")
+    world = _trip(world, ["ilya", "mira"])
+    assert "ilya" not in researchers(world, "algae")
+
+
+def test_instinct_keeps_its_builders_home():
+    from colony.engine.intents import builders
+
+    world = seed_world(7)
+    world.resources.materials = 10
+    plan = RuleMind._command(world.colonists["ada"], world, {"rule"})
+    assert plan is not None and plan.effect.kind == "expedition"
+    assert not set(builders(world)) & set(plan.effect.members)
+
+
+def test_colonists_know_who_can_build_and_what_is_half_built():
+    world = seed_world()
+    world.discoveries.append("battery_design")
+    world.buildings["o2"].repairing_by = "kai"
+    text = briefing(world.colonists["ada"], world, [], [])
+    assert "Who can build: Kai (kai, already on the oxygen plant)." in text
+    world.buildings["battery"].health = 40
+    text = briefing(world.colonists["ada"], world, [], [])
+    assert "Battery bank (battery" in text and "is 40% built and already paid for" in text

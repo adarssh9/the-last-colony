@@ -8,6 +8,7 @@ for the sol is spent.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -23,9 +24,11 @@ from ..engine.intents import (
     SayIntent,
     TreatIntent,
     VoteIntent,
+    builders,
     can_treat,
     open_research,
     researchers,
+    started,
 )
 from ..engine.models import (
     AdoptEffect,
@@ -114,6 +117,13 @@ ROLE_LINES = {
 }
 
 
+def _engineers(world: WorldState) -> list[str]:
+    """Healthy engineers here to work, the least busy first: one pair of hands each."""
+    jobs = Counter(b.repairing_by for b in world.buildings.values() if b.repairing_by)
+    ready = [c.id for c in world.voters() if c.role == Role.ENGINEER and not c.ill]
+    return sorted(ready, key=lambda cid: jobs[cid])
+
+
 class RuleMind:
     """Instinct: what each colonist would plausibly do, decided by plain code."""
 
@@ -141,7 +151,7 @@ class RuleMind:
                 (
                     b
                     for b in world.buildings.values()
-                    if b.built and b.health < 99.5 and not b.repairing_by
+                    if (b.health < 99.5 if b.built else started(b)) and not b.repairing_by
                 ),
                 key=lambda b: (b.id != "o2", b.health),
             )
@@ -198,7 +208,7 @@ class RuleMind:
                 and not world.buildings["workshop"].repairing_by
                 and "build" not in kinds
             ):
-                worker = next((c.id for c in world.voters() if c.role == Role.ENGINEER), None)
+                worker = next(iter(_engineers(world)), None)
                 if worker:
                     intents.append(
                         ProposeIntent(
@@ -293,7 +303,7 @@ class RuleMind:
                 detail="Keep Mission control on our side without going thirsty.",
                 effect=EarthReplyEffect(order="ice", fraction=share),
             )
-        engineers = [c.id for c in world.voters() if c.role == Role.ENGINEER and not c.ill]
+        engineers = _engineers(world)
         if "build" not in kinds and engineers:
             for bid, (needs, materials, power) in BUILDABLE.items():
                 b = world.buildings.get(bid)
@@ -302,8 +312,7 @@ class RuleMind:
                     and not b.built
                     and not b.repairing_by
                     and needs in world.discoveries
-                    and r.materials >= materials
-                    and r.power >= power + 5
+                    and (started(b) or (r.materials >= materials and r.power >= power + 5))
                 ):
                     return ProposeIntent(
                         title=f"Build the {b.name.lower()}",
@@ -343,11 +352,12 @@ class RuleMind:
             and r.food > 45
             and r.oxygen > 50
         ):
+            hands = set(builders(world))  # whoever builds and repairs stays home
             fit = sorted(
                 (
                     c
                     for c in world.voters()
-                    if c.id != agent.id and not c.ill and c.role != Role.ELDER
+                    if c.id != agent.id and not c.ill and c.role != Role.ELDER and c.id not in hands
                 ),
                 key=lambda c: (c.stress, c.id),
             )

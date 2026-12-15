@@ -77,25 +77,27 @@ def advance(w: WorldState, h: float) -> None:
         if not x.repairing_by:
             continue
         worker = w.colonists.get(x.repairing_by)
-        if worker is None or not worker.alive:
+        if worker is None or not worker.present:
             x.repairing_by = None
             continue
         skill = worker.skills.get("repair" if x.built else "construction", 0.3)
         rate = (6.0 if x.built else 3.5) * (0.5 + skill)
+        rate /= sum(1 for y in b.values() if y.repairing_by == worker.id)  # one pair of hands
         if "double_shifts" in w.rules:
             rate *= 1.5
         if strained(worker):
             rate *= 0.6
-        if worker.ill or worker.away:
+        if worker.ill:
             rate *= 0.3
         x.health = min(100.0, x.health + rate * h)
 
     infirmary = w.built("infirmary")
     for c in w.living():
         c.age = round(c.age + h / 24 * YEARS_PER_SOL, 4)
-        if r.oxygen < 15:
+        here = c.away is None  # the colony's air and stores only fail those inside it
+        if here and r.oxygen < 15:
             c.health = _clamp(c.health - 6 * h)
-        elif r.food < 8 or r.water < 8:
+        elif here and (r.food < 8 or r.water < 8):
             c.health = _clamp(c.health - 1.5 * h)
         elif c.ill == "fever":  # a fever wears you down until someone treats it
             c.health = _clamp(c.health + (0.5 if infirmary else -0.4) * h)
@@ -137,10 +139,10 @@ def derive(before: WorldState, after: WorldState) -> list[Event]:
         if not c.alive:
             continue
         if c.health <= 0:
-            r = after.resources
-            if r.oxygen < 15:
+            r, here = after.resources, c.away is None
+            if here and r.oxygen < 15:
                 cause = "lack of oxygen"
-            elif r.food < 8 or r.water < 8:
+            elif here and (r.food < 8 or r.water < 8):
                 cause = "hunger and thirst"
             else:
                 cause = {"fever": "fever", "injury": "their injuries"}.get(

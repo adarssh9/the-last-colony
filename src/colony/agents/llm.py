@@ -98,6 +98,30 @@ def cooldown_for(exc: Exception) -> float:
     return 5.0
 
 
+def describe_parse_error(err: Any) -> str:
+    """Where a model's answer broke the schema and how, without the docs link.
+
+    A pydantic message ends in a URL; the useful part ("intents.0.effect: Input
+    tag 'construct' ...") is at the start.
+    """
+    for e in (err, getattr(err, "__cause__", None)):
+        errors = getattr(e, "errors", None)
+        if not callable(errors):
+            continue
+        try:
+            items = errors()
+        except Exception:
+            continue
+        if items:
+            parts = [
+                f"{'.'.join(str(x) for x in i.get('loc', ()))}: {i.get('msg', '')}"
+                for i in items[:2]
+            ]
+            return "; ".join(parts)[:200]
+    lines = [x.strip() for x in str(err).splitlines() if x.strip()]
+    return " | ".join(x for x in lines if "errors.pydantic.dev" not in x)[:200]
+
+
 @dataclass
 class KeyState:
     """Shared by every chain that uses one key with one model."""
@@ -215,7 +239,7 @@ class Pool:
             if isinstance(out, dict):
                 if out.get("parsed") is None and "parsing_error" in out:
                     m.failures += 1
-                    m.last_error = f"unusable output: {str(out['parsing_error'])[-160:]}"
+                    m.last_error = f"unusable output: {describe_parse_error(out['parsing_error'])}"
                     m.cool_until = max(m.cool_until, self.clock() + 2)
                     errors.append(f"{m.label}: {m.last_error}")
                     continue

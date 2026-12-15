@@ -419,9 +419,11 @@ def _apply_effect(world: WorldState, effect: Effect) -> None:
             world.buildings[effect.building].repairing_by = effect.worker
         case "build":
             _, materials, power = BUILDABLE.get(effect.building, ("", 0.0, 20.0))
-            world.buildings[effect.building].repairing_by = effect.worker
-            world.resources.power = _clamp(world.resources.power - power)
-            world.resources.materials = _clamp(world.resources.materials - materials)
+            b = world.buildings[effect.building]
+            if b.health <= 0:  # resuming a half-built one costs nothing more
+                world.resources.power = _clamp(world.resources.power - power)
+                world.resources.materials = _clamp(world.resources.materials - materials)
+            b.repairing_by = effect.worker
         case "ration":
             world.policy.water_ration = effect.water
         case "lights":
@@ -523,6 +525,9 @@ def apply(world: WorldState, event: Event) -> WorldState:
             w.expeditions[x.id] = x.model_copy(deep=True)
             for m in x.members:
                 w.colonists[m].away = x.id
+                for b in w.buildings.values():  # nobody repairs from the ice fields
+                    if b.repairing_by == m:
+                        b.repairing_by = None
             w.resources.food = _clamp(w.resources.food - 1.5 * len(x.members))
         case ExpeditionReturned(expedition=trip):
             xid = trip.id

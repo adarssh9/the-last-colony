@@ -5,7 +5,14 @@ from __future__ import annotations
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from ..engine.catalog import BUILDABLE, BUILT_DOES, EXPEDITIONS, PLACES, RULES
-from ..engine.intents import RESEARCH, RESEARCH_HINTS, can_treat, open_research, researchers
+from ..engine.intents import (
+    RESEARCH,
+    RESEARCH_HINTS,
+    builders,
+    can_treat,
+    open_research,
+    researchers,
+)
 from ..engine.models import Colonist, WorldState
 from .memory import Recalled
 
@@ -109,15 +116,35 @@ def _rulebook(agent: Colonist, world: WorldState) -> list[str]:
     strained = [c.short for c in world.present() if c.stress >= 0.75 and c.id != agent.id]
     if strained:
         out.append("Close to breaking: " + ", ".join(strained) + ".")
+    buildable = False
     for bid, (needs, materials, power) in BUILDABLE.items():
         b = world.buildings.get(bid)
         if not b or b.built or needs not in world.discoveries:
             continue
+        buildable = True
         doing = f", {b.repairing_by} is building it" if b.repairing_by else ""
+        if b.health > 0:
+            left = "" if b.repairing_by else "; anyone who can build can pick it up (repair intent)"
+            out.append(
+                f"{b.name} ({bid}: {BUILT_DOES[bid]}) is {b.health:.0f}% built and already "
+                f"paid for{doing}{left}."
+            )
+            continue
         out.append(
             f"Can build {bid} ({b.name}: {BUILT_DOES[bid]}) for {materials:.0f} materials "
             f"and {power:.0f} power{doing}."
         )
+    if buildable:
+        jobs = {}
+        for b in world.buildings.values():
+            if b.repairing_by:
+                jobs.setdefault(b.repairing_by, []).append(b.name.lower())
+        names = [
+            f"{world.colonists[cid].short} ({cid}"
+            + (f", already on the {' and '.join(jobs[cid])})" if cid in jobs else ")")
+            for cid in builders(world)
+        ]
+        out.append("Who can build: " + (", ".join(names) if names else "nobody here") + ".")
     if not world.expeditions:
         places = "; ".join(
             f"{k} ({hours:.0f} h, {what})" for k, (hours, _, what) in EXPEDITIONS.items()

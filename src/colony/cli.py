@@ -74,7 +74,7 @@ def _key_report(mind) -> None:
         for r in rows:
             failed = ""
             if r["failures"]:
-                failed = f", {r['failures']} failed (last: {r['last_error'][:80]})"
+                failed = f", {r['failures']} failed (last: {r['last_error'][:140]})"
             print(f"    {r['key']}: {r['calls']} served{failed}")
 
 

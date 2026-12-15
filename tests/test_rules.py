@@ -187,6 +187,51 @@ def test_model_slips_are_forgiven():
     assert (made.proposal.effect.building, made.proposal.effect.worker) == ("o2", "kai")
 
 
+def test_effects_written_as_intents_or_by_other_names_are_understood():
+    turn = AgentTurn.model_validate(
+        {
+            "thought": "Parts first.",
+            "intents": [
+                {"kind": "expedition", "destination": "old_lander", "members": ["Mira", "Teo"]},
+                {"kind": "propose", "title": "Ration food", "effect": {"kind": "food_ration"}},
+                {
+                    "kind": "Propose",
+                    "title": "Send Teo away",
+                    "effect": {"kind": "Banish", "colonist": "teo"},
+                },
+            ],
+        }
+    )
+    trip, ration, banish = turn.intents
+    assert trip.kind == "propose" and trip.title == "Expedition to old_lander"
+    assert trip.effect.destination == "old_lander"
+    assert (ration.effect.kind, ration.effect.rule, ration.effect.on) == (
+        "rule",
+        "food_ration",
+        True,
+    )
+    assert banish.effect.kind == "exile"
+    made = resolve(seed_world(), "ada", trip)[0]
+    assert made.type == "proposal_made" and made.proposal.effect.members == ["mira", "teo"]
+
+
+def test_a_broken_answer_is_reported_by_where_it_broke():
+    import pytest
+    from pydantic import ValidationError
+
+    from colony.agents.llm import describe_parse_error
+
+    bad = {
+        "thought": "x",
+        "intents": [{"kind": "propose", "title": "Go now", "effect": {"kind": "fly"}}],
+    }
+    with pytest.raises(ValidationError) as caught:
+        AgentTurn.model_validate(bad)
+    text = describe_parse_error(caught.value)
+    assert text.startswith("intents.0.propose.effect: Input tag 'fly'")
+    assert "errors.pydantic.dev" not in text
+
+
 def test_duplicate_proposals_and_busy_repairs_are_refused():
     from colony.engine.models import RepairEffect
 
